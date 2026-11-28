@@ -190,7 +190,7 @@ JSON, `Code` is `null` and `Message` is `HTTP <status>`. An error never holds yo
 | --------------------------- | ------ | ---------------------------------- | ------------------- |
 | `BadRequestException`       | 400    | `bad_request`                      | no                  |
 | `UnauthorizedException`     | 401    | `unauthorized`                     | no                  |
-| `PermissionDeniedException` | 403    | `plan_expired` or `plan_limit`     | no                  |
+| `PermissionDeniedException` | 403    | `plan_expired`                     | no                  |
 | `NotFoundException`         | 404    | `not_found`                        | no                  |
 | `RateLimitException`        | 429    | `rate_limited` or `quota_exceeded` | `rate_limited` only |
 | `ServerException`           | 5xx    | `internal`                         | yes                 |
@@ -206,9 +206,9 @@ catch (NotFoundException)
 {
     // no medicine has that ID
 }
-catch (PermissionDeniedException error) when (error.Code == "plan_limit")
+catch (PermissionDeniedException error) when (error.Code == "plan_expired")
 {
-    Console.WriteLine("Upgrade your plan to read this medicine.");
+    Console.WriteLine("Renew your plan to read medicines.");
 }
 catch (RateLimitException error) when (error.Code == "quota_exceeded")
 {
@@ -216,12 +216,15 @@ catch (RateLimitException error) when (error.Code == "quota_exceeded")
 }
 ```
 
-### Plan limits
+### Plans
 
-Some plans read only the first medicines, in the order of their permanent number. Lists and search leave out the rest.
-A lookup by ID of such a medicine throws `PermissionDeniedException` with `Code` `plan_limit`. `Meta.Medicines` says
-how many medicines your key reads. An account with no active plan gets `PermissionDeniedException` with `Code`
-`plan_expired` on every call.
+Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
+requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows
+(Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence
+term: the API does not enforce it.
+
+An account with no active plan gets `PermissionDeniedException` with `Code` `plan_expired` on every call. The API no
+longer sends `plan_limit`: the code is deprecated and stays in the spec for one release.
 
 ## Retries and rate limits
 
