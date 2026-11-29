@@ -113,7 +113,7 @@ Console.WriteLine(detail.Monograph?.Indications);
 
 ### GetImageUrl and GetImageAsync
 
-`GetImageUrl` builds a picture's address from its file name. `GetImageAsync` downloads the bytes (JPEG) and sends no
+`GetImageUrl` builds a picture's address from its file name. `GetImageAsync` downloads the bytes (JPEG, PNG or WebP) and sends no
 key. See [Images](#images).
 
 ```csharp

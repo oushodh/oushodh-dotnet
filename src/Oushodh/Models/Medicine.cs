@@ -56,8 +56,6 @@ public class Medicine : OushodhModel
 
     public string? Manufacturer { get; init; }
 
-    /// <summary>The page the record was read from.</summary>
-    public string? SourceUrl { get; init; }
 
     /// <summary>When any field of this record last changed. Sync uses it.</summary>
     public DateTimeOffset LastUpdated { get; init; }

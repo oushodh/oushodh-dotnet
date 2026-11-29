@@ -34,7 +34,6 @@ public sealed class ClientTests
           "strength": "500 mg",
           "generic_name": "Paracetamol",
           "manufacturer": "A Maker",
-          "source_url": null,
           "last_updated": "2026-11-09T15:27:34Z",
           "dgda_listed": true,
           "medicine_type": "allopathic"
@@ -91,7 +90,7 @@ public sealed class ClientTests
         Assert.Equal("https://api.example.test/v1/meta", request.RequestUri!.AbsoluteUri);
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal(Key, request.Headers.Authorization.Parameter);
-        Assert.Equal("oushodh-dotnet/0.1.0", request.Headers.UserAgent.ToString());
+        Assert.Equal("oushodh-dotnet/0.2.0", request.Headers.UserAgent.ToString());
         Assert.Equal("acme", meta.Client);
         Assert.Equal("med", meta.IdProfile);
         Assert.Equal(58937, meta.Medicines);
