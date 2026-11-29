@@ -111,7 +111,7 @@ public sealed class OushodhClient : IDisposable
     }
 
     /// <summary>The address of a picture, as <see cref="Medicine.ProductImage"/> gives it. It needs no key.</summary>
-    /// <param name="file">The picture's file name: its SHA-256 and <c>.jpg</c>.</param>
+    /// <param name="file">The picture's file name: its SHA-256 and <c>.jpg</c>, <c>.png</c> or <c>.webp</c>.</param>
     public string GetImageUrl(string file)
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -119,8 +119,8 @@ public sealed class OushodhClient : IDisposable
         return $"{_baseUrl}/v1/images/{Uri.EscapeDataString(file)}";
     }
 
-    /// <summary>A picture's bytes (JPEG). The request carries no key.</summary>
-    /// <param name="file">The picture's file name: its SHA-256 and <c>.jpg</c>. Not a URL.</param>
+    /// <summary>A picture's bytes (JPEG, PNG or WebP). The request carries no key.</summary>
+    /// <param name="file">The picture's file name: its SHA-256 and <c>.jpg</c>, <c>.png</c> or <c>.webp</c>. Not a URL.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     public async Task<byte[]> GetImageAsync(string file, CancellationToken cancellationToken = default)
     {
