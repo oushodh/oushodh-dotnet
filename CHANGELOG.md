@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2 Dec, 2026)
+
+- **Breaking.** API 1.2.0. `Medicine.Manufacturer` is now the `Manufacturer` object (or `null`), not a string, and
+  `Medicine.ManufacturerId` is gone. Migrate: read `medicine.Manufacturer?.Name` and `medicine.Manufacturer?.Id`.
+
 ## 0.3.0 (2 Dec, 2026)
 
 - API 1.1.0. New `LookupMedicinesAsync(refs)` (`POST /v1/medicines/lookup`): up to 100 IDs or UUIDs in one call, one

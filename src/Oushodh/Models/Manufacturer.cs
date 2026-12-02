@@ -9,7 +9,7 @@ public class Manufacturer : OushodhModel
     /// <summary>The name as the DGDA register spells it.</summary>
     public string Name { get; init; } = "";
 
-    /// <summary>Divisions and other spellings linked to this company. A medicine's <see cref="Medicine.Manufacturer"/> can be one of them.</summary>
+    /// <summary>Divisions and other spellings linked to this company.</summary>
     public IReadOnlyList<ManufacturerName> Names { get; init; } = [];
 
     /// <summary><c>true</c> when the DGDA company list names it.</summary>
