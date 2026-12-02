@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (2 Dec, 2026)
+
+- API 1.1.0. New `LookupMedicinesAsync(refs)` (`POST /v1/medicines/lookup`): up to 100 IDs or UUIDs in one call, one
+  `LookupResult` each, in the order sent. Each ref counts as one request.
+- New `ListManufacturersAsync()`, `ListAllManufacturersAsync()` and `GetManufacturerAsync(id)`, with the models
+  `Manufacturer`, `ManufacturerName`, `ManufacturerAbout` and `ManufacturerPage`.
+- `ListMedicinesAsync()` and `ListAllMedicinesAsync()` take `generic`, `form` and `manufacturer` filters. Because they
+  come before `cancellationToken`, pass the token by name when you call `ListMedicinesAsync` with positional arguments.
+- `Medicine.ManufacturerId`.
+- The deprecated `plan_limit` error code is gone from the docs and tests.
+
 ## 0.2.0 (29 Nov, 2026)
 
 - Removed `Medicine.SourceUrl`. The API no longer sends `source_url`, the page a record was read from.

@@ -34,6 +34,7 @@ public sealed class ClientTests
           "strength": "500 mg",
           "generic_name": "Paracetamol",
           "manufacturer": "A Maker",
+          "manufacturer_id": 42,
           "last_updated": "2026-11-09T15:27:34Z",
           "dgda_listed": true,
           "medicine_type": "allopathic"
@@ -90,7 +91,7 @@ public sealed class ClientTests
         Assert.Equal("https://api.example.test/v1/meta", request.RequestUri!.AbsoluteUri);
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal(Key, request.Headers.Authorization.Parameter);
-        Assert.Equal("oushodh-dotnet/0.2.0", request.Headers.UserAgent.ToString());
+        Assert.Equal("oushodh-dotnet/0.3.0", request.Headers.UserAgent.ToString());
         Assert.Equal("acme", meta.Client);
         Assert.Equal("med", meta.IdProfile);
         Assert.Equal(58937, meta.Medicines);
@@ -105,7 +106,7 @@ public sealed class ClientTests
         using var client = Make(handler);
         var since = new DateTimeOffset(2026, 11, 8, 15, 30, 0, 999, TimeSpan.FromHours(6));
 
-        await client.ListMedicinesAsync(500, "c3Rh+/=", since, "napa 500", TestContext.Current.CancellationToken);
+        await client.ListMedicinesAsync(500, "c3Rh+/=", since, "napa 500", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
             "/v1/medicines?limit=500&cursor=c3Rh%2B%2F%3D&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500",
@@ -142,6 +143,141 @@ public sealed class ClientTests
         Assert.Equal(["A", "B", "C"], ids);
         Assert.Equal("/v1/medicines?limit=2&q=napa", handler.Requests[0].RequestUri!.PathAndQuery);
         Assert.Equal("/v1/medicines?limit=2&cursor=two&q=napa", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task ListMedicinesSendsFiltersOnlyWhenSet()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, PageJson("null")).Json(HttpStatusCode.OK, PageJson("null"));
+        using var client = Make(handler);
+
+        await client.ListMedicinesAsync(generic: "Paracetamol", form: "Tablet", manufacturer: 42, cancellationToken: TestContext.Current.CancellationToken);
+        await client.ListMedicinesAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("/v1/medicines?generic=Paracetamol&form=Tablet&manufacturer=42", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("/v1/medicines", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task MedicineReadsManufacturerId()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"total":1}""");
+        using var client = Make(handler);
+
+        var result = await client.SearchAsync("napa", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(42, result.Items[0].ManufacturerId);
+    }
+
+    [Fact]
+    public async Task LookupPostsTheRefsAndReadsFoundAndMissing()
+    {
+        var handler = new StubHandler().Json(
+            HttpStatusCode.OK,
+            $$$"""{"items":[{"ref":"MED-012933","medicine":{{{MedicineJson}}}},{"ref":"nope","medicine":null,"error":{"code":"not_found","message":"No such medicine"}}]}""");
+        using var client = Make(handler);
+
+        var results = await client.LookupMedicinesAsync(["MED-012933", "nope"], TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("/v1/medicines/lookup", request.RequestUri!.PathAndQuery);
+        Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+        Assert.Equal("""{"refs":["MED-012933","nope"]}""", handler.Bodies[0]);
+        Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
+        Assert.Equal(2, results.Count);
+        Assert.Equal("Napa", results[0].Medicine!.Brand);
+        Assert.Null(results[0].Error);
+        Assert.Null(results[1].Medicine);
+        Assert.Equal("not_found", results[1].Error!.Code);
+        Assert.Equal("No such medicine", results[1].Error!.Message);
+    }
+
+    [Fact]
+    public async Task LookupRetriesAServerError()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.InternalServerError, Error("internal")).Json(HttpStatusCode.OK, """{"items":[]}""");
+        using var client = Make(handler);
+
+        var results = await client.LookupMedicinesAsync(["x"], TestContext.Current.CancellationToken);
+
+        Assert.Empty(results);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    private const string ManufacturerJson = """
+        {
+          "id": 42, "name": "A Maker Ltd.",
+          "names": [{ "name": "A Maker Unit 2", "role": "division" }],
+          "dgda_listed": true, "address": "Dhaka", "licence": "L-1", "licence_bio": null, "licence_non_bio": "L-2",
+          "licence_valid_until": "2027", "dgda_status": "Active", "medicine_type": "allopathic",
+          "website": "https://maker.example.test",
+          "about": { "paragraphs": ["One.", "Two."], "reviewed": false },
+          "medicines": 120, "updated_at": "2026-11-09T15:27:34Z"
+        }
+        """;
+
+    [Fact]
+    public async Task ListManufacturersSendsParametersAndReadsAPage()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, $$"""{"items":[{{ManufacturerJson}}],"next":"n2","total":9}""");
+        using var client = Make(handler);
+        var since = new DateTimeOffset(2026, 11, 8, 15, 30, 0, TimeSpan.FromHours(6));
+
+        var page = await client.ListManufacturersAsync(50, "c1", since, TestContext.Current.CancellationToken);
+
+        Assert.Equal("/v1/manufacturers?limit=50&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("n2", page.Next);
+        Assert.Equal(9, page.Total);
+        Assert.Equal("A Maker Ltd.", Assert.Single(page.Items).Name);
+    }
+
+    [Fact]
+    public async Task ListAllManufacturersPagesToTheEnd()
+    {
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{ManufacturerJson}}],"next":"two","total":2}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{ManufacturerJson}}],"next":null,"total":2}""");
+        using var client = Make(handler);
+        var count = 0;
+
+        await foreach (var _ in client.ListAllManufacturersAsync(1, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            count++;
+        }
+
+        Assert.Equal(2, count);
+        Assert.Equal("/v1/manufacturers?limit=1&cursor=two", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task GetManufacturerReadsEveryField()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, ManufacturerJson);
+        using var client = Make(handler);
+
+        var m = await client.GetManufacturerAsync(42, TestContext.Current.CancellationToken);
+
+        Assert.Equal("/v1/manufacturers/42", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal(42, m.Id);
+        Assert.Equal("division", Assert.Single(m.Names).Role);
+        Assert.True(m.DgdaListed);
+        Assert.Equal("L-2", m.LicenceNonBio);
+        Assert.Null(m.LicenceBio);
+        Assert.Equal(["One.", "Two."], m.About!.Paragraphs);
+        Assert.False(m.About.Reviewed);
+        Assert.Equal(120, m.Medicines);
+        Assert.Equal(new DateTimeOffset(2026, 11, 9, 15, 27, 34, TimeSpan.Zero), m.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task GetManufacturerThrowsNotFound()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.NotFound, Error("not_found"));
+        using var client = Make(handler);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => client.GetManufacturerAsync(1, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -230,7 +366,6 @@ public sealed class ClientTests
     [InlineData(400, "bad_request", typeof(BadRequestException))]
     [InlineData(401, "unauthorized", typeof(UnauthorizedException))]
     [InlineData(403, "plan_expired", typeof(PermissionDeniedException))]
-    [InlineData(403, "plan_limit", typeof(PermissionDeniedException))]
     [InlineData(404, "not_found", typeof(NotFoundException))]
     [InlineData(429, "quota_exceeded", typeof(RateLimitException))]
     [InlineData(500, "internal", typeof(ServerException))]

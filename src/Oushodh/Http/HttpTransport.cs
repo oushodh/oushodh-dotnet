@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 
 namespace Oushodh;
 
-/// <summary>Sends one GET, retrying as <see cref="RetryPolicy"/> says, and turns a failed answer into an exception.</summary>
+/// <summary>Sends one GET (or a POST of a JSON body, a read), retrying as <see cref="RetryPolicy"/> says, and turns a failed answer into an exception.</summary>
 internal sealed class HttpTransport : IDisposable
 {
     private static readonly string UserAgent =
@@ -33,7 +33,7 @@ internal sealed class HttpTransport : IDisposable
 
     public Func<TimeSpan, CancellationToken, Task> Sleep { get; set; } = Task.Delay;
 
-    public async Task<byte[]> SendAsync(string path, bool auth, CancellationToken cancellationToken)
+    public async Task<byte[]> SendAsync(string path, bool auth, CancellationToken cancellationToken, string? jsonBody = null)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -45,7 +45,12 @@ internal sealed class HttpTransport : IDisposable
 
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + path);
+                    using var request = new HttpRequestMessage(jsonBody is null ? HttpMethod.Get : HttpMethod.Post, _baseUrl + path);
+
+                    if (jsonBody is not null)
+                    {
+                        request.Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json");
+                    }
 
                     request.Headers.UserAgent.ParseAdd(UserAgent);
 

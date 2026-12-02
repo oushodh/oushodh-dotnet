@@ -52,15 +52,19 @@ are done.
 
 ## Methods
 
-| Method                                               | Route                          | Returns                      |
-| ---------------------------------------------------- | ------------------------------ | ---------------------------- |
-| `GetMetaAsync()`                                     | `GET /v1/meta`                 | `Meta`                       |
-| `ListMedicinesAsync(limit, cursor, updatedSince, q)` | `GET /v1/medicines`            | `Page`                       |
-| `ListAllMedicinesAsync(limit, updatedSince, q)`      | `GET /v1/medicines`, each page | `IAsyncEnumerable<Medicine>` |
-| `SearchAsync(q, limit)`                              | `GET /v1/medicines/search`     | `SearchResult`               |
-| `GetMedicineAsync(reference)`                        | `GET /v1/medicines/{ref}`      | `MedicineDetail`             |
-| `GetImageUrl(file)`                                  | none                           | the picture's address        |
-| `GetImageAsync(file)`                                | `GET /v1/images/{file}`        | the picture's bytes          |
+| Method                                                                         | Route                              | Returns                          |
+| ------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------- |
+| `GetMetaAsync()`                                                               | `GET /v1/meta`                     | `Meta`                           |
+| `ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer)` | `GET /v1/medicines`             | `Page`                           |
+| `ListAllMedicinesAsync(limit, updatedSince, q, generic, form, manufacturer)`   | `GET /v1/medicines`, each page     | `IAsyncEnumerable<Medicine>`     |
+| `SearchAsync(q, limit)`                                                        | `GET /v1/medicines/search`         | `SearchResult`                   |
+| `LookupMedicinesAsync(refs)`                                                   | `POST /v1/medicines/lookup`        | `IReadOnlyList<LookupResult>`    |
+| `GetMedicineAsync(reference)`                                                  | `GET /v1/medicines/{ref}`          | `MedicineDetail`                 |
+| `ListManufacturersAsync(limit, cursor, updatedSince)`                          | `GET /v1/manufacturers`            | `ManufacturerPage`               |
+| `ListAllManufacturersAsync(limit, updatedSince)`                               | `GET /v1/manufacturers`, each page | `IAsyncEnumerable<Manufacturer>` |
+| `GetManufacturerAsync(id)`                                                     | `GET /v1/manufacturers/{id}`       | `Manufacturer`                   |
+| `GetImageUrl(file)`                                                            | none                               | the picture's address            |
+| `GetImageAsync(file)`                                                          | `GET /v1/images/{file}`            | the picture's bytes              |
 
 Every async method takes a last `cancellationToken` argument. Cancelling throws `OperationCanceledException`.
 
@@ -76,11 +80,16 @@ Console.WriteLine($"{meta.Client}, profile {meta.IdProfile}, {meta.Medicines} me
 ### ListMedicinesAsync
 
 One page of medicines, in the order of their permanent number. `limit` is 1 to 500 (default 100). `q` keeps only
-medicines whose brand, generic or maker starts with those words, or whose ID matches.
+medicines whose brand, generic or maker starts with those words, or whose ID matches. Three more filters combine with
+`q` and with each other, and are sent only when set: `generic` lists medicines with that generic name, `form` keeps one
+dosage form, and `manufacturer` keeps one manufacturer ID (divisions included). Because they come before
+`cancellationToken`, pass the token by name.
 
 ```csharp
 var page = await client.ListMedicinesAsync(limit: 100, q: "paracetamol");
 Console.WriteLine($"{page.Items.Count} of {page.Total}, next: {page.Next}");
+
+var tablets = await client.ListMedicinesAsync(generic: "Paracetamol", form: "Tablet", manufacturer: 42);
 ```
 
 ### ListAllMedicinesAsync
@@ -103,6 +112,23 @@ var result = await client.SearchAsync("napa", limit: 10);
 Console.WriteLine($"{result.Items.Count} shown, {result.Total} match");
 ```
 
+### LookupMedicinesAsync
+
+Up to 100 medicines in one call. `refs` are medicine IDs in any profile, old IDs, or UUIDs. The answer has one
+`LookupResult` per ref, in the order you sent them: `Ref`, `Medicine` and, when the ref found no single medicine, an
+`Error` whose `Code` is `not_found` or `ambiguous` (and `Medicine` is `null`). One bad ref does not fail the call.
+Each ref counts as one request against your plan. The call is a read, so it retries like the others. Any other count of
+refs makes the API answer `400`.
+
+```csharp
+var results = await client.LookupMedicinesAsync(["MED-012933", "MED-000001"]);
+
+foreach (var result in results)
+{
+    Console.WriteLine(result.Medicine?.ProductName ?? $"{result.Ref}: {result.Error!.Code}");
+}
+```
+
 ### GetMedicineAsync
 
 One medicine, with its monograph. `reference` is the medicine's ID in any profile, an old ID, or its UUID. The answer
@@ -111,6 +137,23 @@ always carries the medicine's current ID.
 ```csharp
 var detail = await client.GetMedicineAsync("MED-012933");
 Console.WriteLine(detail.Monograph?.Indications);
+```
+
+### ListManufacturersAsync, ListAllManufacturersAsync and GetManufacturerAsync
+
+Manufacturers with at least one medicine, in ID order. `ListManufacturersAsync` gives one page (`Items`, `Next`,
+`Total`); `limit` is 1 to 500 (default 100) and `updatedSince` keeps only those changed since a time.
+`ListAllManufacturersAsync` pages to the end. `GetManufacturerAsync(id)` takes the ID a medicine gives in
+`ManufacturerId` and throws `NotFoundException` when there is none.
+
+```csharp
+var maker = await client.GetManufacturerAsync(medicine.ManufacturerId!.Value);
+Console.WriteLine($"{maker.Name}: {maker.Medicines} medicines, {maker.Names.Count} linked names");
+
+await foreach (var m in client.ListAllManufacturersAsync(limit: 500))
+{
+    Save(m);
+}
 ```
 
 ### GetImageUrl and GetImageAsync
@@ -126,7 +169,7 @@ byte[] jpeg = await client.GetImageAsync(file);
 
 ## Models
 
-The models are `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Page`, `SearchResult` and `Meta`. Property
+The models are `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Page`, `SearchResult`, `LookupResult`, `Manufacturer`, `ManufacturerPage` and `Meta`. Property
 names are the API's fields in PascalCase: `product_name` is `ProductName`. A value no source gives is `null`. Prices
 are `decimal`, in BDT. Fields the API adds later are kept in `AdditionalProperties`.
 
@@ -226,8 +269,7 @@ requests a month, requests a minute per key, the number of API keys, and how man
 term: the API does not enforce it.
 
 `PermissionDeniedException` with `Code` `plan_expired` means the account's plan has ended, or a production app's key has
-no plan: the free tier runs test apps only. The API no longer sends `plan_limit`: the code is deprecated and stays in
-the spec for one release.
+no plan: the free tier runs test apps only.
 
 ## Retries and rate limits
 
