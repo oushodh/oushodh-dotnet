@@ -54,10 +54,8 @@ public class Medicine : OushodhModel
 
     public string? GenericName { get; init; }
 
-    public string? Manufacturer { get; init; }
-
-    /// <summary>The ID of <see cref="Manufacturer"/> for <see cref="OushodhClient.GetManufacturerAsync"/>, or <c>null</c>.</summary>
-    public int? ManufacturerId { get; init; }
+    /// <summary>The company that makes it, as <see cref="OushodhClient.GetManufacturerAsync"/> answers it, or <c>null</c> when no source names one.</summary>
+    public Manufacturer? Manufacturer { get; init; }
 
     /// <summary>When any field of this record last changed. Sync uses it.</summary>
     public DateTimeOffset LastUpdated { get; init; }

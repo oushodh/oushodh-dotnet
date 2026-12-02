@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>Oushodh</RootNamespace>
     <PackageId>Oushodh</PackageId>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <Authors>Oushodh</Authors>
     <Copyright>Copyright (c) 2026 Oushodh</Copyright>
     <Description>The .NET SDK for the Oushodh API: medicine data for Bangladesh, checked against the DGDA register.</Description>

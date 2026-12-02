@@ -33,8 +33,15 @@ public sealed class ClientTests
           "dosage_form": "Tablet",
           "strength": "500 mg",
           "generic_name": "Paracetamol",
-          "manufacturer": "A Maker",
-          "manufacturer_id": 42,
+          "manufacturer": {
+            "id": 42, "name": "A Maker Ltd.",
+            "names": [{ "name": "A Maker Unit 2", "role": "division" }],
+            "dgda_listed": true, "address": "Dhaka", "licence": "L-1", "licence_bio": null, "licence_non_bio": "L-2",
+            "licence_valid_until": "2027", "dgda_status": "Active", "medicine_type": "allopathic",
+            "website": "https://maker.example.test",
+            "about": { "paragraphs": ["One.", "Two."], "reviewed": false },
+            "medicines": 120, "updated_at": "2026-11-09T15:27:34Z"
+          },
           "last_updated": "2026-11-09T15:27:34Z",
           "dgda_listed": true,
           "medicine_type": "allopathic"
@@ -91,7 +98,7 @@ public sealed class ClientTests
         Assert.Equal("https://api.example.test/v1/meta", request.RequestUri!.AbsoluteUri);
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal(Key, request.Headers.Authorization.Parameter);
-        Assert.Equal("oushodh-dotnet/0.3.0", request.Headers.UserAgent.ToString());
+        Assert.Equal("oushodh-dotnet/0.4.0", request.Headers.UserAgent.ToString());
         Assert.Equal("acme", meta.Client);
         Assert.Equal("med", meta.IdProfile);
         Assert.Equal(58937, meta.Medicines);
@@ -159,14 +166,31 @@ public sealed class ClientTests
     }
 
     [Fact]
-    public async Task MedicineReadsManufacturerId()
+    public async Task MedicineReadsTheManufacturerObject()
     {
         var handler = new StubHandler().Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"total":1}""");
         using var client = Make(handler);
 
         var result = await client.SearchAsync("napa", cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(42, result.Items[0].ManufacturerId);
+        var m = result.Items[0].Manufacturer!;
+        Assert.Equal(42, m.Id);
+        Assert.Equal("A Maker Ltd.", m.Name);
+        Assert.Equal("division", Assert.Single(m.Names).Role);
+        Assert.Equal(["One.", "Two."], m.About!.Paragraphs);
+    }
+
+    [Fact]
+    public async Task MedicineWithNullManufacturerReadsNull()
+    {
+        var json = System.Text.RegularExpressions.Regex.Replace(MedicineJson, @"""manufacturer"": \{.*?""updated_at"": ""[^""]*""\s*\},", @"""manufacturer"": null,", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.Contains("\"manufacturer\": null", json);
+        var handler = new StubHandler().Json(HttpStatusCode.OK, $$"""{"items":[{{json}}],"total":1}""");
+        using var client = Make(handler);
+
+        var result = await client.SearchAsync("napa", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Null(result.Items[0].Manufacturer);
     }
 
     [Fact]

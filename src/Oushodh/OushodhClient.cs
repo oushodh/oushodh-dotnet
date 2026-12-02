@@ -176,7 +176,7 @@ public sealed class OushodhClient : IDisposable
     }
 
     /// <summary>One manufacturer.</summary>
-    /// <param name="id">The manufacturer's ID, as <see cref="Medicine.ManufacturerId"/> gives it.</param>
+    /// <param name="id">The manufacturer's ID, as <c>Medicine.Manufacturer.Id</c> gives it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <exception cref="NotFoundException">There is no such manufacturer.</exception>
     public async Task<Manufacturer> GetManufacturerAsync(int id, CancellationToken cancellationToken = default)

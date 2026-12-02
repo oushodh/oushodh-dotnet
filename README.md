@@ -143,11 +143,12 @@ Console.WriteLine(detail.Monograph?.Indications);
 
 Manufacturers with at least one medicine, in ID order. `ListManufacturersAsync` gives one page (`Items`, `Next`,
 `Total`); `limit` is 1 to 500 (default 100) and `updatedSince` keeps only those changed since a time.
-`ListAllManufacturersAsync` pages to the end. `GetManufacturerAsync(id)` takes the ID a medicine gives in
-`ManufacturerId` and throws `NotFoundException` when there is none.
+`ListAllManufacturersAsync` pages to the end. `GetManufacturerAsync(id)` takes a manufacturer ID
+(`medicine.Manufacturer.Id`) and throws `NotFoundException` when there is none.
 
 ```csharp
-var maker = await client.GetManufacturerAsync(medicine.ManufacturerId!.Value);
+// A medicine already carries its manufacturer object (or null): medicine.Manufacturer?.Name
+var maker = await client.GetManufacturerAsync(42);
 Console.WriteLine($"{maker.Name}: {maker.Medicines} medicines, {maker.Names.Count} linked names");
 
 await foreach (var m in client.ListAllManufacturersAsync(limit: 500))
