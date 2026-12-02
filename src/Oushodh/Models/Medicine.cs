@@ -56,6 +56,8 @@ public class Medicine : OushodhModel
 
     public string? Manufacturer { get; init; }
 
+    /// <summary>The ID of <see cref="Manufacturer"/> for <see cref="OushodhClient.GetManufacturerAsync"/>, or <c>null</c>.</summary>
+    public int? ManufacturerId { get; init; }
 
     /// <summary>When any field of this record last changed. Sync uses it.</summary>
     public DateTimeOffset LastUpdated { get; init; }
