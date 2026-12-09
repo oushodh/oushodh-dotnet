@@ -318,6 +318,19 @@ public sealed class ClientTests
     }
 
     [Fact]
+    public async Task SearchByBarcodeSendsCodeAndOptions()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"total":1}""");
+        using var client = Make(handler);
+
+        var result = await client.SearchByBarcodeAsync(
+            "036000291452", 5, 10, "manufacturer", TestContext.Current.CancellationToken);
+
+        Assert.Equal("/v1/medicines/barcode?code=036000291452&limit=5&offset=10&expand=manufacturer", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal(1, result.Total);
+    }
+
+    [Fact]
     public async Task GetMedicineEscapesTheRefAndReadsEveryField()
     {
         var detail = MedicineJson.TrimEnd().TrimEnd('}')

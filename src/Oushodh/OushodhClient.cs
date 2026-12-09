@@ -107,6 +107,30 @@ public sealed class OushodhClient : IDisposable
         return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResult, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.</summary>
+    /// <param name="code">GTIN-8, GTIN-12, GTIN-13 or GTIN-14 digits.</param>
+    /// <param name="limit">Medicines on one page, 1 to 50. The API's default is 20.</param>
+    /// <param name="offset">Number of exact matches to skip. The API's default is 0.</param>
+    /// <param name="expand">Set to <c>manufacturer</c> to include the manufacturer object.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    public async Task<SearchResult> SearchByBarcodeAsync(
+        string code,
+        int? limit = null,
+        int? offset = null,
+        string? expand = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        var path = "/v1/medicines/barcode" + Query(
+            ("code", code),
+            ("limit", limit?.ToString(CultureInfo.InvariantCulture)),
+            ("offset", offset?.ToString(CultureInfo.InvariantCulture)),
+            ("expand", expand));
+
+        return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResult, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>One medicine, with its monograph. The answer always carries the medicine's current ID.</summary>
     /// <param name="reference">The medicine's ID in any profile, an old ID, or its UUID.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `SearchByBarcodeAsync` for exact GTIN lookup with paging and manufacturer expansion.
+
 ## 0.4.0 (2 Dec, 2026)
 
 - **Breaking.** API 1.2.0. `Medicine.Manufacturer` is now the `Manufacturer` object (or `null`), not a string, and
