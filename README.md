@@ -174,6 +174,16 @@ The models are `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Page`, `Sea
 names are the API's fields in PascalCase: `product_name` is `ProductName`. A value no source gives is `null`. Prices
 are `decimal`, in BDT. Fields the API adds later are kept in `AdditionalProperties`.
 
+## Search by barcode
+
+Use `SearchByBarcodeAsync` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+
+```csharp
+var result = await client.SearchByBarcodeAsync("036000291452", limit: 5, offset: 10, expand: "manufacturer");
+```
+
+The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
+
 ## Paging
 
 `ListMedicinesAsync()` gives one page: `Items`, `Next` and `Total`. Pass `Next` back as `cursor` for the next page.
