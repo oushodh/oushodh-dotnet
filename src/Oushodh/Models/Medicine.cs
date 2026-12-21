@@ -11,6 +11,12 @@ public class Medicine : OushodhModel
 
     public string Brand { get; init; } = "";
 
+    /// <summary>
+    /// The brand to show people: another source's spelling, or <see cref="Brand"/> without the dosage form and strength
+    /// its own fields already state. The API always sends it, so <c>null</c> only means a response without the field.
+    /// </summary>
+    public string? DisplayBrand { get; init; }
+
     /// <summary>Reserved for a symptom category. <c>null</c> for every medicine today.</summary>
     public string? Category { get; init; }
 

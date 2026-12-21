@@ -11,6 +11,7 @@ public sealed class ClientTests
           "id": "MED-012933",
           "uuid": "01a1ba6f-f4d6-7143-ac84-9376f520eef8",
           "brand": "Napa",
+          "display_brand": "Napa",
           "category": null,
           "product_name": "Napa 500 mg Tablet",
           "product_image": "https://api.example.test/v1/images/50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c.jpg",
@@ -113,10 +114,10 @@ public sealed class ClientTests
         using var client = Make(handler);
         var since = new DateTimeOffset(2026, 11, 8, 15, 30, 0, 999, TimeSpan.FromHours(6));
 
-        await client.ListMedicinesAsync(500, "c3Rh+/=", since, "napa 500", cancellationToken: TestContext.Current.CancellationToken);
+        await client.ListMedicinesAsync(10, "c3Rh+/=", since, "napa 500", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            "/v1/medicines?limit=500&cursor=c3Rh%2B%2F%3D&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500",
+            "/v1/medicines?limit=10&cursor=c3Rh%2B%2F%3D&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500",
             handler.Requests[0].RequestUri!.PathAndQuery);
     }
 
@@ -249,9 +250,9 @@ public sealed class ClientTests
         using var client = Make(handler);
         var since = new DateTimeOffset(2026, 11, 8, 15, 30, 0, TimeSpan.FromHours(6));
 
-        var page = await client.ListManufacturersAsync(50, "c1", since, TestContext.Current.CancellationToken);
+        var page = await client.ListManufacturersAsync(10, "c1", since, TestContext.Current.CancellationToken);
 
-        Assert.Equal("/v1/manufacturers?limit=50&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("/v1/manufacturers?limit=10&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", handler.Requests[0].RequestUri!.PathAndQuery);
         Assert.Equal("n2", page.Next);
         Assert.Equal(9, page.Total);
         Assert.Equal("A Maker Ltd.", Assert.Single(page.Items).Name);
@@ -315,6 +316,52 @@ public sealed class ClientTests
         Assert.Equal("/v1/medicines/search?q=napa%20500&limit=5", handler.Requests[0].RequestUri!.PathAndQuery);
         Assert.Equal(41, result.Total);
         Assert.Equal("Napa 500 mg Tablet", Assert.Single(result.Items).ProductName);
+    }
+
+    [Fact]
+    public async Task SearchSendsOffsetAndTheFiltersOnlyWhenSet()
+    {
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, """{"items":[],"total":0}""")
+            .Json(HttpStatusCode.OK, """{"items":[],"total":0}""");
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        await client.SearchAsync("napa", 10, ct, offset: 20, form: "Tablet", manufacturer: 42, type: "allopathic", dgdaListed: false);
+        await client.SearchAsync("napa", cancellationToken: ct);
+
+        Assert.Equal(
+            "/v1/medicines/search?q=napa&limit=10&offset=20&form=Tablet&manufacturer=42&type=allopathic&dgda_listed=false",
+            handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("/v1/medicines/search?q=napa", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task ListMedicinesSendsTypeAndDgdaListed()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, PageJson("null"));
+        using var client = Make(handler);
+
+        await client.ListMedicinesAsync(cancellationToken: TestContext.Current.CancellationToken, type: "herbal", dgdaListed: true);
+
+        Assert.Equal("/v1/medicines?type=herbal&dgda_listed=true", handler.Requests[0].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task DisplayBrandIsReadWhenPresentNullOrAbsent()
+    {
+        var nulled = MedicineJson.Replace("\"display_brand\": \"Napa\"", "\"display_brand\": null");
+        var absent = System.Text.RegularExpressions.Regex.Replace(MedicineJson, "\\s*\"display_brand\": \"Napa\",", "");
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"total":1}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{nulled}}],"total":1}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{absent}}],"total":1}""");
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal("Napa", (await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Null((await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Null((await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
     }
 
     [Fact]
@@ -403,6 +450,10 @@ public sealed class ClientTests
     [InlineData(400, "bad_request", typeof(BadRequestException))]
     [InlineData(401, "unauthorized", typeof(UnauthorizedException))]
     [InlineData(403, "plan_expired", typeof(PermissionDeniedException))]
+    [InlineData(403, "plan_required", typeof(PermissionDeniedException))]
+    [InlineData(400, "invalid_cursor", typeof(BadRequestException))]
+    [InlineData(413, "body_too_large", typeof(OushodhException))]
+    [InlineData(503, "busy", typeof(ServerException))]
     [InlineData(404, "not_found", typeof(NotFoundException))]
     [InlineData(429, "quota_exceeded", typeof(RateLimitException))]
     [InlineData(500, "internal", typeof(ServerException))]
@@ -448,18 +499,22 @@ public sealed class ClientTests
         Assert.Equal([TimeSpan.FromSeconds(7)], _sleeps);
     }
 
-    [Fact]
-    public async Task QuotaExceededIsNeverRetried()
+    [Theory]
+    [InlineData("quota_exceeded")]
+    [InlineData("daily_page_limit")]
+    [InlineData("sweep_paused")]
+    [InlineData("daily_limit")]
+    public async Task LongWaitLimitsAreNeverRetried(string code)
     {
         var handler = new StubHandler()
-            .Json(HttpStatusCode.TooManyRequests, Error("quota_exceeded"), response => response.Headers.Add("Retry-After", "86400"));
+            .Json(HttpStatusCode.TooManyRequests, Error(code), response => response.Headers.Add("Retry-After", "86400"));
         using var client = Make(handler);
 
         var error = await Assert.ThrowsAsync<RateLimitException>(() => client.GetMetaAsync(TestContext.Current.CancellationToken));
 
         Assert.Single(handler.Requests);
         Assert.Empty(_sleeps);
-        Assert.Equal("quota_exceeded", error.Code);
+        Assert.Equal(code, error.Code);
         Assert.Equal(TimeSpan.FromDays(1), error.RetryAfter);
     }
 
