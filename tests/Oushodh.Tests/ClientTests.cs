@@ -99,7 +99,7 @@ public sealed class ClientTests
         Assert.Equal("https://api.example.test/v1/meta", request.RequestUri!.AbsoluteUri);
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal(Key, request.Headers.Authorization.Parameter);
-        Assert.Equal("oushodh-dotnet/0.4.0", request.Headers.UserAgent.ToString());
+        Assert.Equal("oushodh-dotnet/0.5.0", request.Headers.UserAgent.ToString());
         Assert.Equal("acme", meta.Client);
         Assert.Equal("med", meta.IdProfile);
         Assert.Equal(58937, meta.Medicines);
