@@ -11,6 +11,7 @@ public sealed class ClientTests
           "id": "MED-012933",
           "uuid": "01a1ba6f-f4d6-7143-ac84-9376f520eef8",
           "brand": "Napa",
+          "display_brand": "Napa",
           "category": null,
           "product_name": "Napa 500 mg Tablet",
           "product_image": "https://api.example.test/v1/images/50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c.jpg",
@@ -315,6 +316,52 @@ public sealed class ClientTests
         Assert.Equal("/v1/medicines/search?q=napa%20500&limit=5", handler.Requests[0].RequestUri!.PathAndQuery);
         Assert.Equal(41, result.Total);
         Assert.Equal("Napa 500 mg Tablet", Assert.Single(result.Items).ProductName);
+    }
+
+    [Fact]
+    public async Task SearchSendsOffsetAndTheFiltersOnlyWhenSet()
+    {
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, """{"items":[],"total":0}""")
+            .Json(HttpStatusCode.OK, """{"items":[],"total":0}""");
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        await client.SearchAsync("napa", 10, ct, offset: 20, form: "Tablet", manufacturer: 42, type: "allopathic", dgdaListed: false);
+        await client.SearchAsync("napa", cancellationToken: ct);
+
+        Assert.Equal(
+            "/v1/medicines/search?q=napa&limit=10&offset=20&form=Tablet&manufacturer=42&type=allopathic&dgda_listed=false",
+            handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("/v1/medicines/search?q=napa", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task ListMedicinesSendsTypeAndDgdaListed()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, PageJson("null"));
+        using var client = Make(handler);
+
+        await client.ListMedicinesAsync(cancellationToken: TestContext.Current.CancellationToken, type: "herbal", dgdaListed: true);
+
+        Assert.Equal("/v1/medicines?type=herbal&dgda_listed=true", handler.Requests[0].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task DisplayBrandIsReadWhenPresentNullOrAbsent()
+    {
+        var nulled = MedicineJson.Replace("\"display_brand\": \"Napa\"", "\"display_brand\": null");
+        var absent = System.Text.RegularExpressions.Regex.Replace(MedicineJson, "\\s*\"display_brand\": \"Napa\",", "");
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"total":1}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{nulled}}],"total":1}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{absent}}],"total":1}""");
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal("Napa", (await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Null((await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Null((await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
     }
 
     [Fact]

@@ -51,7 +51,9 @@ public sealed class OushodhClient : IDisposable
     /// <param name="generic">Only medicines with this generic name.</param>
     /// <param name="form">Only medicines in this dosage form, such as <c>Tablet</c>.</param>
     /// <param name="manufacturer">Only medicines of this manufacturer ID, divisions included.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="type">Only medicines of this medicine system: <c>allopathic</c>, <c>homoeopathic</c>, <c>herbal</c>, <c>ayurvedic</c> or <c>unani</c>. Another value answers 400.</param>
+    /// <param name="dgdaListed"><c>true</c>: only medicines on the DGDA register. <c>false</c>: only those not on it.</param>
+    /// <param name="cancellationToken">Cancels the call. <paramref name="type"/> and <paramref name="dgdaListed"/> come after it: pass them by name.</param>
     public async Task<Page> ListMedicinesAsync(
         int? limit = null,
         string? cursor = null,
@@ -60,10 +62,12 @@ public sealed class OushodhClient : IDisposable
         string? generic = null,
         string? form = null,
         int? manufacturer = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? type = null,
+        bool? dgdaListed = null)
     {
         var since = updatedSince?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var path = "/v1/medicines" + Query(("limit", limit?.ToString(CultureInfo.InvariantCulture)), ("cursor", cursor), ("updated_since", since), ("q", q), ("generic", generic), ("form", form), ("manufacturer", manufacturer?.ToString(CultureInfo.InvariantCulture)));
+        var path = "/v1/medicines" + Query(("limit", limit?.ToString(CultureInfo.InvariantCulture)), ("cursor", cursor), ("updated_since", since), ("q", q), ("generic", generic), ("form", form), ("manufacturer", manufacturer?.ToString(CultureInfo.InvariantCulture)), ("type", type), ("dgda_listed", Flag(dgdaListed)));
 
         return await GetJsonAsync(path, OushodhJsonContext.Default.Page, cancellationToken).ConfigureAwait(false);
     }
@@ -76,13 +80,15 @@ public sealed class OushodhClient : IDisposable
         string? generic = null,
         string? form = null,
         int? manufacturer = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default,
+        string? type = null,
+        bool? dgdaListed = null)
     {
         string? cursor = null;
 
         do
         {
-            var page = await ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, cancellationToken).ConfigureAwait(false);
+            var page = await ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, cancellationToken, type, dgdaListed).ConfigureAwait(false);
 
             foreach (var medicine in page.Items)
             {
@@ -97,12 +103,32 @@ public sealed class OushodhClient : IDisposable
     /// <summary>The best matches for a person typing a name, best match first. There is no cursor.</summary>
     /// <param name="q">Brand, generic, manufacturer or alternate-name words, or an ID.</param>
     /// <param name="limit">Most medicines to return, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<SearchResult> SearchAsync(string q, int? limit = null, CancellationToken cancellationToken = default)
+    /// <param name="cancellationToken">Cancels the call. The parameters after it are optional filters: pass them by name.</param>
+    /// <param name="offset">How many of the best matches to skip, to show the next page. The API's default is 0.</param>
+    /// <param name="form">Only medicines in this dosage form, such as <c>Tablet</c>.</param>
+    /// <param name="manufacturer">Only medicines of this manufacturer ID.</param>
+    /// <param name="type">Only medicines of this medicine system: <c>allopathic</c>, <c>homoeopathic</c>, <c>herbal</c>, <c>ayurvedic</c> or <c>unani</c>. Another value answers 400.</param>
+    /// <param name="dgdaListed"><c>true</c>: only medicines on the DGDA register. <c>false</c>: only those not on it.</param>
+    public async Task<SearchResult> SearchAsync(
+        string q,
+        int? limit = null,
+        CancellationToken cancellationToken = default,
+        int? offset = null,
+        string? form = null,
+        int? manufacturer = null,
+        string? type = null,
+        bool? dgdaListed = null)
     {
         ArgumentNullException.ThrowIfNull(q);
 
-        var path = "/v1/medicines/search" + Query(("q", q), ("limit", limit?.ToString(CultureInfo.InvariantCulture)));
+        var path = "/v1/medicines/search" + Query(
+            ("q", q),
+            ("limit", limit?.ToString(CultureInfo.InvariantCulture)),
+            ("offset", offset?.ToString(CultureInfo.InvariantCulture)),
+            ("form", form),
+            ("manufacturer", manufacturer?.ToString(CultureInfo.InvariantCulture)),
+            ("type", type),
+            ("dgda_listed", Flag(dgdaListed)));
 
         return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResult, cancellationToken).ConfigureAwait(false);
     }
@@ -240,6 +266,8 @@ public sealed class OushodhClient : IDisposable
 
         return JsonSerializer.Deserialize(body, type) ?? throw new OushodhException("The API sent an empty answer");
     }
+
+    private static string? Flag(bool? value) => value is null ? null : value.Value ? "true" : "false";
 
     private static string Query(params (string Name, string? Value)[] parameters)
     {

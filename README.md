@@ -57,7 +57,7 @@ are done.
 | `GetMetaAsync()`                                                               | `GET /v1/meta`                     | `Meta`                           |
 | `ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer)` | `GET /v1/medicines`             | `Page`                           |
 | `ListAllMedicinesAsync(limit, updatedSince, q, generic, form, manufacturer)`   | `GET /v1/medicines`, each page     | `IAsyncEnumerable<Medicine>`     |
-| `SearchAsync(q, limit)`                                                        | `GET /v1/medicines/search`         | `SearchResult`                   |
+| `SearchAsync(q, limit, offset, form, manufacturer, type, dgdaListed)`          | `GET /v1/medicines/search`         | `SearchResult`                   |
 | `LookupMedicinesAsync(refs)`                                                   | `POST /v1/medicines/lookup`        | `IReadOnlyList<LookupResult>`    |
 | `GetMedicineAsync(reference)`                                                  | `GET /v1/medicines/{ref}`          | `MedicineDetail`                 |
 | `ListManufacturersAsync(limit, cursor, updatedSince)`                          | `GET /v1/manufacturers`            | `ManufacturerPage`               |
@@ -82,8 +82,10 @@ Console.WriteLine($"{meta.Client}, profile {meta.IdProfile}, {meta.Medicines} me
 One page of medicines, in the order of their permanent number. `limit` is 1 to 10 (default 10; a bigger number returns 10). `q` keeps only
 medicines whose brand, generic or maker starts with those words, or whose ID matches. Three more filters combine with
 `q` and with each other, and are sent only when set: `generic` lists medicines with that generic name, `form` keeps one
-dosage form, and `manufacturer` keeps one manufacturer ID (divisions included). Because they come before
-`cancellationToken`, pass the token by name.
+dosage form, and `manufacturer` keeps one manufacturer ID (divisions included). Two more filters come after
+`cancellationToken`, so pass them by name: `type` keeps one medicine system (`allopathic`, `homoeopathic`, `herbal`,
+`ayurvedic` or `unani`), and `dgdaListed` keeps only medicines on the DGDA register (`true`) or only those not on it
+(`false`). Because the filters come before `cancellationToken`, pass the token by name.
 
 ```csharp
 var page = await client.ListMedicinesAsync(limit: 10, q: "paracetamol");
@@ -111,6 +113,16 @@ The best matches for a person typing a name, best match first. `limit` is 1 to 1
 var result = await client.SearchAsync("napa", limit: 10);
 Console.WriteLine($"{result.Items.Count} shown, {result.Total} match");
 ```
+
+`offset` skips that many of the best matches, so `limit: 10, offset: 10` gives matches 11 to 20. The filters are
+`form`, `manufacturer`, `type` and `dgdaListed`, as in `ListMedicinesAsync`. Each is sent only when set. They come
+after `cancellationToken`, so pass them by name.
+
+```csharp
+var next = await client.SearchAsync("napa", limit: 10, offset: 10, form: "Tablet", type: "allopathic", dgdaListed: true);
+```
+
+`Medicine.DisplayBrand` is the brand to show people. Use it in place of `Brand` in a list or a search box.
 
 ### LookupMedicinesAsync
 
@@ -206,8 +218,8 @@ do
 while (cursor is not null);
 ```
 
-`ListAllMedicinesAsync()` does this loop for you. Search has no cursor. To page every match, use
-`ListAllMedicinesAsync(q: "...")`.
+`ListAllMedicinesAsync()` does this loop for you. Search has no cursor. Page it with `offset`, or use
+`ListAllMedicinesAsync(q: "...")` to read every match.
 
 ## Sync
 
