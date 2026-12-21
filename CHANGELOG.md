@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (21 Dec, 2026)
 
 - `SearchAsync` takes `offset` to page through the matches, and the filters `form`, `manufacturer`, `type` and `dgdaListed`.
 - `ListMedicinesAsync` and `ListAllMedicinesAsync` take `type` and `dgdaListed`.
