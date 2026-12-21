@@ -10,7 +10,8 @@ internal static class RetryPolicy
             return null;
         }
 
-        // quota_exceeded waits until next month, so only rate_limited is retried.
+        // quota_exceeded, daily_page_limit, sweep_paused and daily_limit wait until the month end or the
+        // Dhaka midnight, so only rate_limited is retried.
         if (error is RateLimitException rateLimit && rateLimit.Code == "rate_limited")
         {
             return rateLimit.RetryAfter ?? Backoff(attempt);

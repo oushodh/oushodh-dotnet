@@ -113,10 +113,10 @@ public sealed class ClientTests
         using var client = Make(handler);
         var since = new DateTimeOffset(2026, 11, 8, 15, 30, 0, 999, TimeSpan.FromHours(6));
 
-        await client.ListMedicinesAsync(500, "c3Rh+/=", since, "napa 500", cancellationToken: TestContext.Current.CancellationToken);
+        await client.ListMedicinesAsync(10, "c3Rh+/=", since, "napa 500", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            "/v1/medicines?limit=500&cursor=c3Rh%2B%2F%3D&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500",
+            "/v1/medicines?limit=10&cursor=c3Rh%2B%2F%3D&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500",
             handler.Requests[0].RequestUri!.PathAndQuery);
     }
 
@@ -249,9 +249,9 @@ public sealed class ClientTests
         using var client = Make(handler);
         var since = new DateTimeOffset(2026, 11, 8, 15, 30, 0, TimeSpan.FromHours(6));
 
-        var page = await client.ListManufacturersAsync(50, "c1", since, TestContext.Current.CancellationToken);
+        var page = await client.ListManufacturersAsync(10, "c1", since, TestContext.Current.CancellationToken);
 
-        Assert.Equal("/v1/manufacturers?limit=50&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("/v1/manufacturers?limit=10&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", handler.Requests[0].RequestUri!.PathAndQuery);
         Assert.Equal("n2", page.Next);
         Assert.Equal(9, page.Total);
         Assert.Equal("A Maker Ltd.", Assert.Single(page.Items).Name);
@@ -403,6 +403,10 @@ public sealed class ClientTests
     [InlineData(400, "bad_request", typeof(BadRequestException))]
     [InlineData(401, "unauthorized", typeof(UnauthorizedException))]
     [InlineData(403, "plan_expired", typeof(PermissionDeniedException))]
+    [InlineData(403, "plan_required", typeof(PermissionDeniedException))]
+    [InlineData(400, "invalid_cursor", typeof(BadRequestException))]
+    [InlineData(413, "body_too_large", typeof(OushodhException))]
+    [InlineData(503, "busy", typeof(ServerException))]
     [InlineData(404, "not_found", typeof(NotFoundException))]
     [InlineData(429, "quota_exceeded", typeof(RateLimitException))]
     [InlineData(500, "internal", typeof(ServerException))]
@@ -448,18 +452,22 @@ public sealed class ClientTests
         Assert.Equal([TimeSpan.FromSeconds(7)], _sleeps);
     }
 
-    [Fact]
-    public async Task QuotaExceededIsNeverRetried()
+    [Theory]
+    [InlineData("quota_exceeded")]
+    [InlineData("daily_page_limit")]
+    [InlineData("sweep_paused")]
+    [InlineData("daily_limit")]
+    public async Task LongWaitLimitsAreNeverRetried(string code)
     {
         var handler = new StubHandler()
-            .Json(HttpStatusCode.TooManyRequests, Error("quota_exceeded"), response => response.Headers.Add("Retry-After", "86400"));
+            .Json(HttpStatusCode.TooManyRequests, Error(code), response => response.Headers.Add("Retry-After", "86400"));
         using var client = Make(handler);
 
         var error = await Assert.ThrowsAsync<RateLimitException>(() => client.GetMetaAsync(TestContext.Current.CancellationToken));
 
         Assert.Single(handler.Requests);
         Assert.Empty(_sleeps);
-        Assert.Equal("quota_exceeded", error.Code);
+        Assert.Equal(code, error.Code);
         Assert.Equal(TimeSpan.FromDays(1), error.RetryAfter);
     }
 

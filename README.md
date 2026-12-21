@@ -25,7 +25,7 @@ dotnet add package Oushodh
 ## Get an API key
 
 Sign up at [app.oushodh.dev/sign-up](https://app.oushodh.dev/sign-up) with your email or Google. A new account starts
-free: one key on a test app, 1,000 requests a month and 10 a minute. On the API keys page, add a test app, then make a
+free: one key on a test app, 300 requests a month and 10 a minute. On the API keys page, add a test app, then make a
 key for it. A key starts with `oush_` and is shown once. Keep it on your server: a key inside an app can
 be copied out of it. A production app needs a plan; plans start at $5 a month ([pricing](https://oushodh.dev/pricing)).
 
@@ -34,7 +34,7 @@ be copied out of it. A production app needs a plan; plans start at $5 a month ([
 ```csharp
 using Oushodh;
 
-using var client = new OushodhClient("oush_..."); // or set OUSHODH_API_KEY and call new OushodhClient()
+using var client = new OushodhClient("YOUR_API_KEY"); // or set OUSHODH_API_KEY and call new OushodhClient()
 
 var meta = await client.GetMetaAsync(); // check that the key works
 Console.WriteLine($"{meta.Client} reads {meta.Medicines} medicines");
@@ -79,14 +79,14 @@ Console.WriteLine($"{meta.Client}, profile {meta.IdProfile}, {meta.Medicines} me
 
 ### ListMedicinesAsync
 
-One page of medicines, in the order of their permanent number. `limit` is 1 to 500 (default 100). `q` keeps only
+One page of medicines, in the order of their permanent number. `limit` is 1 to 10 (default 10; a bigger number returns 10). `q` keeps only
 medicines whose brand, generic or maker starts with those words, or whose ID matches. Three more filters combine with
 `q` and with each other, and are sent only when set: `generic` lists medicines with that generic name, `form` keeps one
 dosage form, and `manufacturer` keeps one manufacturer ID (divisions included). Because they come before
 `cancellationToken`, pass the token by name.
 
 ```csharp
-var page = await client.ListMedicinesAsync(limit: 100, q: "paracetamol");
+var page = await client.ListMedicinesAsync(limit: 10, q: "paracetamol");
 Console.WriteLine($"{page.Items.Count} of {page.Total}, next: {page.Next}");
 
 var tablets = await client.ListMedicinesAsync(generic: "Paracetamol", form: "Tablet", manufacturer: 42);
@@ -97,7 +97,7 @@ var tablets = await client.ListMedicinesAsync(generic: "Paracetamol", form: "Tab
 Every medicine, page after page to the end. It takes the same filters as `ListMedicinesAsync`.
 
 ```csharp
-await foreach (var medicine in client.ListAllMedicinesAsync(limit: 500))
+await foreach (var medicine in client.ListAllMedicinesAsync(limit: 10))
 {
     Save(medicine);
 }
@@ -105,7 +105,7 @@ await foreach (var medicine in client.ListAllMedicinesAsync(limit: 500))
 
 ### SearchAsync
 
-The best matches for a person typing a name, best match first. `limit` is 1 to 50 (default 20). There is no cursor.
+The best matches for a person typing a name, best match first. `limit` is 1 to 10 (default 10). There is no cursor.
 
 ```csharp
 var result = await client.SearchAsync("napa", limit: 10);
@@ -114,7 +114,7 @@ Console.WriteLine($"{result.Items.Count} shown, {result.Total} match");
 
 ### LookupMedicinesAsync
 
-Up to 100 medicines in one call. `refs` are medicine IDs in any profile, old IDs, or UUIDs. The answer has one
+Up to 10 medicines in one call. `refs` are medicine IDs in any profile, old IDs, or UUIDs. The answer has one
 `LookupResult` per ref, in the order you sent them: `Ref`, `Medicine` and, when the ref found no single medicine, an
 `Error` whose `Code` is `not_found` or `ambiguous` (and `Medicine` is `null`). One bad ref does not fail the call.
 Each ref counts as one request against your plan. The call is a read, so it retries like the others. Any other count of
@@ -142,7 +142,7 @@ Console.WriteLine(detail.Monograph?.Indications);
 ### ListManufacturersAsync, ListAllManufacturersAsync and GetManufacturerAsync
 
 Manufacturers with at least one medicine, in ID order. `ListManufacturersAsync` gives one page (`Items`, `Next`,
-`Total`); `limit` is 1 to 500 (default 100) and `updatedSince` keeps only those changed since a time.
+`Total`); `limit` is 1 to 10 (default 10) and `updatedSince` keeps only those changed since a time.
 `ListAllManufacturersAsync` pages to the end. `GetManufacturerAsync(id)` takes a manufacturer ID
 (`medicine.Manufacturer.Id`) and throws `NotFoundException` when there is none.
 
@@ -151,7 +151,7 @@ Manufacturers with at least one medicine, in ID order. `ListManufacturersAsync` 
 var maker = await client.GetManufacturerAsync(42);
 Console.WriteLine($"{maker.Name}: {maker.Medicines} medicines, {maker.Names.Count} linked names");
 
-await foreach (var m in client.ListAllManufacturersAsync(limit: 500))
+await foreach (var m in client.ListAllManufacturersAsync(limit: 10))
 {
     Save(m);
 }
@@ -176,10 +176,10 @@ are `decimal`, in BDT. Fields the API adds later are kept in `AdditionalProperti
 
 ## Search by barcode
 
-Use `SearchByBarcodeAsync` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+Use `SearchByBarcodeAsync` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 10 (default 10), `offset` defaults to 0, and `expand` may be `manufacturer`. `expand` needs a paid plan: a free key gets `403 plan_required`, so leave it out.
 
 ```csharp
-var result = await client.SearchByBarcodeAsync("036000291452", limit: 5, offset: 10, expand: "manufacturer");
+var result = await client.SearchByBarcodeAsync("036000291452");
 ```
 
 The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
@@ -194,7 +194,7 @@ string? cursor = null;
 
 do
 {
-    var page = await client.ListMedicinesAsync(limit: 500, cursor: cursor);
+    var page = await client.ListMedicinesAsync(limit: 10, cursor: cursor);
 
     foreach (var medicine in page.Items)
     {
@@ -219,7 +219,7 @@ Copy the whole database once, then fetch only what changed.
 ```csharp
 DateTimeOffset? since = LoadLastSync(); // null the first time
 
-await foreach (var medicine in client.ListAllMedicinesAsync(limit: 500, updatedSince: since))
+await foreach (var medicine in client.ListAllMedicinesAsync(limit: 10, updatedSince: since))
 {
     Upsert(medicine.Uuid, medicine);
 
@@ -242,14 +242,15 @@ Every error is an `OushodhException`. It has `Status` (the HTTP status), `Code` 
 Match on `Code` or on the type, never on `Message`: the message is for people and may change. When the answer is not
 JSON, `Code` is `null` and `Message` is `HTTP <status>`. An error never holds your key.
 
-| Type                        | Status | `Code`                             | Retried             |
-| --------------------------- | ------ | ---------------------------------- | ------------------- |
-| `BadRequestException`       | 400    | `bad_request`                      | no                  |
-| `UnauthorizedException`     | 401    | `unauthorized`                     | no                  |
-| `PermissionDeniedException` | 403    | `plan_expired`                     | no                  |
-| `NotFoundException`         | 404    | `not_found`                        | no                  |
-| `RateLimitException`        | 429    | `rate_limited` or `quota_exceeded` | `rate_limited` only |
-| `ServerException`           | 5xx    | `internal`                         | yes                 |
+| Type                        | Status | `Code`                                                                              | Retried             |
+| --------------------------- | ------ | ----------------------------------------------------------------------------------- | ------------------- |
+| `BadRequestException`       | 400    | `bad_request`, `invalid_cursor`                                                     | no                  |
+| `UnauthorizedException`     | 401    | `unauthorized`                                                                      | no                  |
+| `PermissionDeniedException` | 403    | `plan_required`, `plan_expired`                                                     | no                  |
+| `NotFoundException`         | 404    | `not_found`                                                                         | no                  |
+| `OushodhException`          | 413    | `body_too_large`                                                                    | no                  |
+| `RateLimitException`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused`, `daily_limit` | `rate_limited` only |
+| `ServerException`           | 5xx    | `internal`, `busy` (503)                                                            | yes                 |
 | `ApiConnectionException`    | none   | none: the network failed           | yes                 |
 | `ApiTimeoutException`       | none   | none: the request timed out        | yes                 |
 
@@ -274,25 +275,27 @@ catch (RateLimitException error) when (error.Code == "quota_exceeded")
 
 ### Plans
 
-Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
-requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows
-(Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence
-term: the API does not enforce it.
+Every plan reads the same medicines: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
+requests a month, requests a minute per key, the number of API keys, and how many production apps the account may have
+(Developer 1, Team up to 5, Custom as agreed in writing). The portal enforces the limit and answers `403 app_limit`.
 
-`PermissionDeniedException` with `Code` `plan_expired` means the account's plan has ended, or a production app's key has
+`PermissionDeniedException` with `Code` `plan_required` means the call needs a paid plan: the manufacturer endpoints
+and `expand=manufacturer`. With `Code` `plan_expired` it means the account's plan has ended, or a production app's key has
 no plan: the free tier runs test apps only.
 
 ## Retries and rate limits
 
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer).
 
-An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 1,000 a month for the
-whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 requests a month.
+An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 300 a month for the
+whole account. On a plan, a test app's keys run at 10 a minute and share the plan's monthly requests.
 
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait.
   The SDK waits that long and tries again.
-- When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. The SDK throws a
-  `RateLimitException` at once and never waits. Its `RetryAfter` holds the time to the start of next month.
+- `429 quota_exceeded` means the month's requests are used up. `Retry-After` runs to the start of next month.
+- `429 daily_page_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to midnight in
+  Bangladesh (Asia/Dhaka).
+- For those four codes the SDK throws a `RateLimitException` at once and never waits. Its `RetryAfter` holds the time.
 - After a `5xx`, a network error or a timeout, the SDK waits a little longer each time (exponential backoff with
   jitter) and tries again.
 - It never retries any other `4xx`: they give the same answer every time.

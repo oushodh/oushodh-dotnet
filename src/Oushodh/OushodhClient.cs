@@ -44,7 +44,7 @@ public sealed class OushodhClient : IDisposable
     }
 
     /// <summary>One page of medicines, in the order of their permanent number.</summary>
-    /// <param name="limit">Medicines on one page, 1 to 500. The API's default is 100.</param>
+    /// <param name="limit">Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
     /// <param name="cursor">The <see cref="Page.Next"/> of the page before.</param>
     /// <param name="updatedSince">Only medicines changed at or after this time, oldest change first. Sent in UTC, to the second.</param>
     /// <param name="q">Only medicines whose brand, generic or manufacturer starts with these words, or whose ID matches.</param>
@@ -96,7 +96,7 @@ public sealed class OushodhClient : IDisposable
 
     /// <summary>The best matches for a person typing a name, best match first. There is no cursor.</summary>
     /// <param name="q">Brand, generic, manufacturer or alternate-name words, or an ID.</param>
-    /// <param name="limit">Most medicines to return, 1 to 50. The API's default is 20.</param>
+    /// <param name="limit">Most medicines to return, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     public async Task<SearchResult> SearchAsync(string q, int? limit = null, CancellationToken cancellationToken = default)
     {
@@ -109,9 +109,9 @@ public sealed class OushodhClient : IDisposable
 
     /// <summary>Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.</summary>
     /// <param name="code">GTIN-8, GTIN-12, GTIN-13 or GTIN-14 digits.</param>
-    /// <param name="limit">Medicines on one page, 1 to 50. The API's default is 20.</param>
+    /// <param name="limit">Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
     /// <param name="offset">Number of exact matches to skip. The API's default is 0.</param>
-    /// <param name="expand">Set to <c>manufacturer</c> to include the manufacturer object.</param>
+    /// <param name="expand">Set to <c>manufacturer</c> to include the manufacturer object. Needs a paid plan: a free key gets <c>403 plan_required</c>.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     public async Task<SearchResult> SearchByBarcodeAsync(
         string code,
@@ -144,11 +144,11 @@ public sealed class OushodhClient : IDisposable
     }
 
     /// <summary>
-    /// Up to 100 medicines in one call, one <see cref="LookupResult"/> per ref, in the order sent. A ref that finds
+    /// Up to 10 medicines in one call, one <see cref="LookupResult"/> per ref, in the order sent. A ref that finds
     /// nothing, or more than one medicine, carries an <see cref="LookupResult.Error"/> instead of a medicine.
     /// Each ref counts as one request against your plan.
     /// </summary>
-    /// <param name="refs">1 to 100 medicine IDs in any profile, old IDs, or UUIDs. The API answers 400 for any other count.</param>
+    /// <param name="refs">1 to 10 medicine IDs in any profile, old IDs, or UUIDs. The API answers 400 for any other count.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     public async Task<IReadOnlyList<LookupResult>> LookupMedicinesAsync(IEnumerable<string> refs, CancellationToken cancellationToken = default)
     {
@@ -161,7 +161,7 @@ public sealed class OushodhClient : IDisposable
     }
 
     /// <summary>One page of manufacturers with at least one medicine, in ID order.</summary>
-    /// <param name="limit">Manufacturers on one page, 1 to 500. The API's default is 100.</param>
+    /// <param name="limit">Manufacturers on one page, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
     /// <param name="cursor">The <see cref="ManufacturerPage.Next"/> of the page before.</param>
     /// <param name="updatedSince">Only manufacturers changed at or after this time, oldest change first. Sent in UTC, to the second.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
