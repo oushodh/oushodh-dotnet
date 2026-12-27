@@ -1,7 +1,7 @@
 # Oushodh for .NET
 
 The official .NET SDK for the [Oushodh](https://oushodh.dev) medicine data API. Oushodh gives you medicine data for
-Bangladesh, checked against the DGDA register: brands, generics, strengths, dosage forms, makers, MRP prices,
+Bangladesh, checked against the DGDA register: brands, generics, strengths, dosage forms, manufacturers, MRP prices,
 pictures and the medical text of each medicine.
 
 - .NET 10 (LTS) or .NET 11. Written in C#.
@@ -55,9 +55,10 @@ are done.
 | Method                                                                         | Route                              | Returns                          |
 | ------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------- |
 | `GetMetaAsync()`                                                               | `GET /v1/meta`                     | `Meta`                           |
-| `ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer)` | `GET /v1/medicines`             | `Page`                           |
-| `ListAllMedicinesAsync(limit, updatedSince, q, generic, form, manufacturer)`   | `GET /v1/medicines`, each page     | `IAsyncEnumerable<Medicine>`     |
+| `ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, type, dgdaListed)` | `GET /v1/medicines`             | `Page`                           |
+| `ListAllMedicinesAsync(limit, updatedSince, q, generic, form, manufacturer, type, dgdaListed)` | `GET /v1/medicines`, each page     | `IAsyncEnumerable<Medicine>`     |
 | `SearchAsync(q, limit, offset, form, manufacturer, type, dgdaListed)`          | `GET /v1/medicines/search`         | `SearchResult`                   |
+| `SearchByBarcodeAsync(code, limit, offset, expand)` | `GET /v1/medicines/barcode` | `SearchResult` |
 | `LookupMedicinesAsync(refs)`                                                   | `POST /v1/medicines/lookup`        | `IReadOnlyList<LookupResult>`    |
 | `GetMedicineAsync(reference)`                                                  | `GET /v1/medicines/{ref}`          | `MedicineDetail`                 |
 | `ListManufacturersAsync(limit, cursor, updatedSince)`                          | `GET /v1/manufacturers`            | `ManufacturerPage`               |
@@ -80,7 +81,7 @@ Console.WriteLine($"{meta.Client}, profile {meta.IdProfile}, {meta.Medicines} me
 ### ListMedicinesAsync
 
 One page of medicines, in the order of their permanent number. `limit` is 1 to 10 (default 10; a bigger number returns 10). `q` keeps only
-medicines whose brand, generic or maker starts with those words, or whose ID matches. Three more filters combine with
+medicines whose brand, generic or manufacturer starts with those words, or whose ID matches. Three filters combine with
 `q` and with each other, and are sent only when set: `generic` lists medicines with that generic name, `form` keeps one
 dosage form, and `manufacturer` keeps one manufacturer ID (divisions included). Two more filters come after
 `cancellationToken`, so pass them by name: `type` keeps one medicine system (`allopathic`, `homoeopathic`, `herbal`,
@@ -261,7 +262,7 @@ JSON, `Code` is `null` and `Message` is `HTTP <status>`. An error never holds yo
 | `PermissionDeniedException` | 403    | `plan_required`, `plan_expired`                                                     | no                  |
 | `NotFoundException`         | 404    | `not_found`                                                                         | no                  |
 | `OushodhException`          | 413    | `body_too_large`                                                                    | no                  |
-| `RateLimitException`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused`, `daily_limit` | `rate_limited` only |
+| `RateLimitException`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `daily_search_limit`, `sweep_paused`, `daily_limit` | `rate_limited` only |
 | `ServerException`           | 5xx    | `internal`, `busy` (503)                                                            | yes                 |
 | `ApiConnectionException`    | none   | none: the network failed           | yes                 |
 | `ApiTimeoutException`       | none   | none: the request timed out        | yes                 |
@@ -305,9 +306,9 @@ whole account. On a plan, a test app's keys run at 10 a minute and share the pla
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait.
   The SDK waits that long and tries again.
 - `429 quota_exceeded` means the month's requests are used up. `Retry-After` runs to the start of next month.
-- `429 daily_page_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to midnight in
-  Bangladesh (Asia/Dhaka).
-- For those four codes the SDK throws a `RateLimitException` at once and never waits. Its `RetryAfter` holds the time.
+- `429 daily_page_limit`, `daily_search_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to
+  midnight in Bangladesh (Asia/Dhaka).
+- For those five codes the SDK throws a `RateLimitException` at once and never waits. Its `RetryAfter` holds the time.
 - After a `5xx`, a network error or a timeout, the SDK waits a little longer each time (exponential backoff with
   jitter) and tries again.
 - It never retries any other `4xx`: they give the same answer every time.
