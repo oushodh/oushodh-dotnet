@@ -60,7 +60,7 @@ public class Medicine : OushodhModel
 
     public string? GenericName { get; init; }
 
-    /// <summary>The company that makes it, as <see cref="OushodhClient.GetManufacturerAsync"/> answers it, or <c>null</c> when no source names one.</summary>
+    /// <summary>The company that makes it, or <c>null</c> when no source names one. Only <c>Id</c> and <c>Name</c> are filled; <see cref="OushodhClient.GetManufacturerAsync"/> answers the rest.</summary>
     public Manufacturer? Manufacturer { get; init; }
 
     /// <summary>When any field of this record last changed. Sync uses it.</summary>
