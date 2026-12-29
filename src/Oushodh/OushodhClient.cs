@@ -43,9 +43,9 @@ public sealed class OushodhClient : IDisposable
         return await GetJsonAsync("/v1/meta", OushodhJsonContext.Default.Meta, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>One page of medicines, in the order of their permanent number.</summary>
+    /// <summary>One page of medicines as short records, in the order of their permanent number.</summary>
     /// <param name="limit">Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
-    /// <param name="cursor">The <see cref="Page.Next"/> of the page before.</param>
+    /// <param name="cursor">The <see cref="Page{T}.Next"/> of the page before.</param>
     /// <param name="updatedSince">Only medicines changed at or after this time, oldest change first. Sent in UTC, to the second.</param>
     /// <param name="q">Only medicines whose brand, generic or manufacturer starts with these words, or whose ID matches.</param>
     /// <param name="generic">Only medicines with this generic name.</param>
@@ -53,8 +53,9 @@ public sealed class OushodhClient : IDisposable
     /// <param name="manufacturer">Only medicines of this manufacturer ID, divisions included.</param>
     /// <param name="type">Only medicines of this medicine system: <c>allopathic</c>, <c>homoeopathic</c>, <c>herbal</c>, <c>ayurvedic</c> or <c>unani</c>. Another value answers 400.</param>
     /// <param name="dgdaListed"><c>true</c>: only medicines on the DGDA register. <c>false</c>: only those not on it.</param>
-    /// <param name="cancellationToken">Cancels the call. <paramref name="type"/> and <paramref name="dgdaListed"/> come after it: pass them by name.</param>
-    public async Task<Page> ListMedicinesAsync(
+    /// <param name="cancellationToken">Cancels the call. The parameters after it are optional: pass them by name.</param>
+    /// <param name="expand"><c>manufacturer</c> gives each medicine's whole manufacturer in place of its ID and name. Needs a paid plan.</param>
+    public async Task<Page<MedicineCard>> ListMedicinesAsync(
         int? limit = null,
         string? cursor = null,
         DateTimeOffset? updatedSince = null,
@@ -64,43 +65,66 @@ public sealed class OushodhClient : IDisposable
         int? manufacturer = null,
         CancellationToken cancellationToken = default,
         string? type = null,
-        bool? dgdaListed = null)
+        bool? dgdaListed = null,
+        string? expand = null)
     {
-        var since = updatedSince?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var path = "/v1/medicines" + Query(("limit", limit?.ToString(CultureInfo.InvariantCulture)), ("cursor", cursor), ("updated_since", since), ("q", q), ("generic", generic), ("form", form), ("manufacturer", manufacturer?.ToString(CultureInfo.InvariantCulture)), ("type", type), ("dgda_listed", Flag(dgdaListed)));
+        var path = MedicinesPath(limit, cursor, updatedSince, q, generic, form, manufacturer, type, dgdaListed, expand);
 
-        return await GetJsonAsync(path, OushodhJsonContext.Default.Page, cancellationToken).ConfigureAwait(false);
+        return await GetJsonAsync(path, OushodhJsonContext.Default.PageMedicineCard, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Every medicine, page after page to the end. It takes the same filters as <see cref="ListMedicinesAsync"/>.</summary>
-    public async IAsyncEnumerable<Medicine> ListAllMedicinesAsync(
+    /// <summary><see cref="ListMedicinesAsync"/> with whole records. It needs a paid plan.</summary>
+    public async Task<Page<Medicine>> ListMedicinesFullAsync(
+        int? limit = null,
+        string? cursor = null,
+        DateTimeOffset? updatedSince = null,
+        string? q = null,
+        string? generic = null,
+        string? form = null,
+        int? manufacturer = null,
+        CancellationToken cancellationToken = default,
+        string? type = null,
+        bool? dgdaListed = null,
+        string? expand = null)
+    {
+        var path = MedicinesPath(limit, cursor, updatedSince, q, generic, form, manufacturer, type, dgdaListed, expand, "full");
+
+        return await GetJsonAsync(path, OushodhJsonContext.Default.PageMedicine, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Every medicine as a short record, page after page to the end. It takes the same filters as <see cref="ListMedicinesAsync"/>.</summary>
+    public IAsyncEnumerable<MedicineCard> ListAllMedicinesAsync(
         int? limit = null,
         DateTimeOffset? updatedSince = null,
         string? q = null,
         string? generic = null,
         string? form = null,
         int? manufacturer = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default,
+        CancellationToken cancellationToken = default,
         string? type = null,
-        bool? dgdaListed = null)
+        bool? dgdaListed = null,
+        string? expand = null)
     {
-        string? cursor = null;
-
-        do
-        {
-            var page = await ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, cancellationToken, type, dgdaListed).ConfigureAwait(false);
-
-            foreach (var medicine in page.Items)
-            {
-                yield return medicine;
-            }
-
-            cursor = page.Next;
-        }
-        while (cursor is not null);
+        return AllAsync((cursor, token) => ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, token, type, dgdaListed, expand), cancellationToken);
     }
 
-    /// <summary>The best matches for a person typing a name, best match first. There is no cursor.</summary>
+    /// <summary><see cref="ListAllMedicinesAsync"/> with whole records. It needs a paid plan.</summary>
+    public IAsyncEnumerable<Medicine> ListAllMedicinesFullAsync(
+        int? limit = null,
+        DateTimeOffset? updatedSince = null,
+        string? q = null,
+        string? generic = null,
+        string? form = null,
+        int? manufacturer = null,
+        CancellationToken cancellationToken = default,
+        string? type = null,
+        bool? dgdaListed = null,
+        string? expand = null)
+    {
+        return AllAsync((cursor, token) => ListMedicinesFullAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, token, type, dgdaListed, expand), cancellationToken);
+    }
+
+    /// <summary>The best matches for a person typing a name, as short records, best match first. There is no cursor.</summary>
     /// <param name="q">Brand, generic, manufacturer or alternate-name words, or an ID.</param>
     /// <param name="limit">Most medicines to return, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
     /// <param name="cancellationToken">Cancels the call. The parameters after it are optional filters: pass them by name.</param>
@@ -109,7 +133,8 @@ public sealed class OushodhClient : IDisposable
     /// <param name="manufacturer">Only medicines of this manufacturer ID.</param>
     /// <param name="type">Only medicines of this medicine system: <c>allopathic</c>, <c>homoeopathic</c>, <c>herbal</c>, <c>ayurvedic</c> or <c>unani</c>. Another value answers 400.</param>
     /// <param name="dgdaListed"><c>true</c>: only medicines on the DGDA register. <c>false</c>: only those not on it.</param>
-    public async Task<SearchResult> SearchAsync(
+    /// <param name="expand"><c>manufacturer</c> gives each medicine's whole manufacturer in place of its ID and name. Needs a paid plan.</param>
+    public async Task<SearchResult<MedicineCard>> SearchAsync(
         string q,
         int? limit = null,
         CancellationToken cancellationToken = default,
@@ -117,29 +142,38 @@ public sealed class OushodhClient : IDisposable
         string? form = null,
         int? manufacturer = null,
         string? type = null,
-        bool? dgdaListed = null)
+        bool? dgdaListed = null,
+        string? expand = null)
     {
-        ArgumentNullException.ThrowIfNull(q);
+        var path = SearchPath(q, limit, offset, form, manufacturer, type, dgdaListed, expand);
 
-        var path = "/v1/medicines/search" + Query(
-            ("q", q),
-            ("limit", limit?.ToString(CultureInfo.InvariantCulture)),
-            ("offset", offset?.ToString(CultureInfo.InvariantCulture)),
-            ("form", form),
-            ("manufacturer", manufacturer?.ToString(CultureInfo.InvariantCulture)),
-            ("type", type),
-            ("dgda_listed", Flag(dgdaListed)));
-
-        return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResult, cancellationToken).ConfigureAwait(false);
+        return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResultMedicineCard, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.</summary>
+    /// <summary><see cref="SearchAsync"/> with whole records. It needs a paid plan.</summary>
+    public async Task<SearchResult<Medicine>> SearchFullAsync(
+        string q,
+        int? limit = null,
+        CancellationToken cancellationToken = default,
+        int? offset = null,
+        string? form = null,
+        int? manufacturer = null,
+        string? type = null,
+        bool? dgdaListed = null,
+        string? expand = null)
+    {
+        var path = SearchPath(q, limit, offset, form, manufacturer, type, dgdaListed, expand, "full");
+
+        return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResultMedicine, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only, always as whole records.</summary>
     /// <param name="code">GTIN-8, GTIN-12, GTIN-13 or GTIN-14 digits.</param>
     /// <param name="limit">Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
     /// <param name="offset">Number of exact matches to skip. The API's default is 0.</param>
     /// <param name="expand">Set to <c>manufacturer</c> to include the manufacturer object. Needs a paid plan: a free key gets <c>403 plan_required</c>.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<SearchResult> SearchByBarcodeAsync(
+    public async Task<SearchResult<Medicine>> SearchByBarcodeAsync(
         string code,
         int? limit = null,
         int? offset = null,
@@ -154,17 +188,18 @@ public sealed class OushodhClient : IDisposable
             ("offset", offset?.ToString(CultureInfo.InvariantCulture)),
             ("expand", expand));
 
-        return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResult, cancellationToken).ConfigureAwait(false);
+        return await GetJsonAsync(path, OushodhJsonContext.Default.SearchResultMedicine, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>One medicine, with its monograph. The answer always carries the medicine's current ID.</summary>
     /// <param name="reference">The medicine's ID in any profile, an old ID, or its UUID.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<MedicineDetail> GetMedicineAsync(string reference, CancellationToken cancellationToken = default)
+    /// <param name="expand"><c>manufacturer</c> gives the whole manufacturer in place of its ID and name. Needs a paid plan.</param>
+    public async Task<MedicineDetail> GetMedicineAsync(string reference, CancellationToken cancellationToken = default, string? expand = null)
     {
         ArgumentNullException.ThrowIfNull(reference);
 
-        var path = "/v1/medicines/" + Uri.EscapeDataString(reference);
+        var path = "/v1/medicines/" + Uri.EscapeDataString(reference) + Query(("expand", expand));
 
         return await GetJsonAsync(path, OushodhJsonContext.Default.MedicineDetail, cancellationToken).ConfigureAwait(false);
     }
@@ -176,53 +211,57 @@ public sealed class OushodhClient : IDisposable
     /// </summary>
     /// <param name="refs">1 to 10 medicine IDs in any profile, old IDs, or UUIDs. The API answers 400 for any other count.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<IReadOnlyList<LookupResult>> LookupMedicinesAsync(IEnumerable<string> refs, CancellationToken cancellationToken = default)
+    /// <param name="expand"><c>manufacturer</c> gives each medicine's whole manufacturer in place of its ID and name. Needs a paid plan.</param>
+    public async Task<IReadOnlyList<LookupResult>> LookupMedicinesAsync(IEnumerable<string> refs, CancellationToken cancellationToken = default, string? expand = null)
     {
         ArgumentNullException.ThrowIfNull(refs);
 
         var body = JsonSerializer.Serialize(new LookupRequest { Refs = [.. refs] }, OushodhJsonContext.Default.LookupRequest);
-        var response = await GetJsonAsync("/v1/medicines/lookup", OushodhJsonContext.Default.LookupResponse, cancellationToken, body).ConfigureAwait(false);
+        var response = await GetJsonAsync("/v1/medicines/lookup" + Query(("expand", expand)), OushodhJsonContext.Default.LookupResponse, cancellationToken, body).ConfigureAwait(false);
 
         return response.Items;
     }
 
-    /// <summary>One page of manufacturers with at least one medicine, in ID order.</summary>
+    /// <summary>One page of manufacturers with at least one medicine, as short records in ID order.</summary>
     /// <param name="limit">Manufacturers on one page, 1 to 10. The API's default is 10; a bigger number returns 10.</param>
-    /// <param name="cursor">The <see cref="ManufacturerPage.Next"/> of the page before.</param>
+    /// <param name="cursor">The <see cref="Page{T}.Next"/> of the page before.</param>
     /// <param name="updatedSince">Only manufacturers changed at or after this time, oldest change first. Sent in UTC, to the second.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<ManufacturerPage> ListManufacturersAsync(
+    public async Task<Page<ManufacturerCard>> ListManufacturersAsync(
         int? limit = null,
         string? cursor = null,
         DateTimeOffset? updatedSince = null,
         CancellationToken cancellationToken = default)
     {
-        var since = updatedSince?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var path = "/v1/manufacturers" + Query(("limit", limit?.ToString(CultureInfo.InvariantCulture)), ("cursor", cursor), ("updated_since", since));
-
-        return await GetJsonAsync(path, OushodhJsonContext.Default.ManufacturerPage, cancellationToken).ConfigureAwait(false);
+        return await GetJsonAsync(ManufacturersPath(limit, cursor, updatedSince), OushodhJsonContext.Default.PageManufacturerCard, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Every manufacturer, page after page to the end. It takes the same filters as <see cref="ListManufacturersAsync"/>.</summary>
-    public async IAsyncEnumerable<Manufacturer> ListAllManufacturersAsync(
+    /// <summary><see cref="ListManufacturersAsync"/> with whole records.</summary>
+    public async Task<Page<Manufacturer>> ListManufacturersFullAsync(
+        int? limit = null,
+        string? cursor = null,
+        DateTimeOffset? updatedSince = null,
+        CancellationToken cancellationToken = default)
+    {
+        return await GetJsonAsync(ManufacturersPath(limit, cursor, updatedSince, "full"), OushodhJsonContext.Default.PageManufacturer, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Every manufacturer as a short record, page after page to the end. It takes the same filters as <see cref="ListManufacturersAsync"/>.</summary>
+    public IAsyncEnumerable<ManufacturerCard> ListAllManufacturersAsync(
         int? limit = null,
         DateTimeOffset? updatedSince = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default)
     {
-        string? cursor = null;
+        return AllAsync((cursor, token) => ListManufacturersAsync(limit, cursor, updatedSince, token), cancellationToken);
+    }
 
-        do
-        {
-            var page = await ListManufacturersAsync(limit, cursor, updatedSince, cancellationToken).ConfigureAwait(false);
-
-            foreach (var manufacturer in page.Items)
-            {
-                yield return manufacturer;
-            }
-
-            cursor = page.Next;
-        }
-        while (cursor is not null);
+    /// <summary><see cref="ListAllManufacturersAsync"/> with whole records.</summary>
+    public IAsyncEnumerable<Manufacturer> ListAllManufacturersFullAsync(
+        int? limit = null,
+        DateTimeOffset? updatedSince = null,
+        CancellationToken cancellationToken = default)
+    {
+        return AllAsync((cursor, token) => ListManufacturersFullAsync(limit, cursor, updatedSince, token), cancellationToken);
     }
 
     /// <summary>One manufacturer.</summary>
@@ -236,7 +275,7 @@ public sealed class OushodhClient : IDisposable
         return await GetJsonAsync(path, OushodhJsonContext.Default.Manufacturer, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The address of a picture, as <see cref="Medicine.ProductImage"/> gives it. It needs no key.</summary>
+    /// <summary>The address of a picture, as <see cref="MedicineCard.ProductImage"/> gives it. It needs no key.</summary>
     /// <param name="file">The picture's file name: its SHA-256 and <c>.jpg</c>, <c>.png</c> or <c>.webp</c>.</param>
     public string GetImageUrl(string file)
     {
@@ -266,6 +305,69 @@ public sealed class OushodhClient : IDisposable
 
         return JsonSerializer.Deserialize(body, type) ?? throw new OushodhException("The API sent an empty answer");
     }
+
+    private static async IAsyncEnumerable<T> AllAsync<T>(
+        Func<string?, CancellationToken, Task<Page<T>>> list,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+
+        do
+        {
+            var page = await list(cursor, cancellationToken).ConfigureAwait(false);
+
+            foreach (var item in page.Items)
+            {
+                yield return item;
+            }
+
+            cursor = page.Next;
+        }
+        while (cursor is not null);
+    }
+
+    private static string MedicinesPath(
+        int? limit, string? cursor, DateTimeOffset? updatedSince, string? q, string? generic, string? form, int? manufacturer, string? type, bool? dgdaListed, string? expand, string? view = null)
+    {
+        return "/v1/medicines" + Query(
+            ("limit", Number(limit)),
+            ("cursor", cursor),
+            ("updated_since", Utc(updatedSince)),
+            ("q", q),
+            ("generic", generic),
+            ("form", form),
+            ("manufacturer", Number(manufacturer)),
+            ("type", type),
+            ("dgda_listed", Flag(dgdaListed)),
+            ("expand", expand),
+            ("view", view));
+    }
+
+    private static string SearchPath(
+        string q, int? limit, int? offset, string? form, int? manufacturer, string? type, bool? dgdaListed, string? expand, string? view = null)
+    {
+        ArgumentNullException.ThrowIfNull(q);
+
+        return "/v1/medicines/search" + Query(
+            ("q", q),
+            ("limit", Number(limit)),
+            ("offset", Number(offset)),
+            ("form", form),
+            ("manufacturer", Number(manufacturer)),
+            ("type", type),
+            ("dgda_listed", Flag(dgdaListed)),
+            ("expand", expand),
+            ("view", view));
+    }
+
+    private static string ManufacturersPath(int? limit, string? cursor, DateTimeOffset? updatedSince, string? view = null)
+    {
+        return "/v1/manufacturers" + Query(("limit", Number(limit)), ("cursor", cursor), ("updated_since", Utc(updatedSince)), ("view", view));
+    }
+
+    private static string? Number(int? value) => value?.ToString(CultureInfo.InvariantCulture);
+
+    private static string? Utc(DateTimeOffset? value) => value?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     private static string? Flag(bool? value) => value is null ? null : value.Value ? "true" : "false";
 
