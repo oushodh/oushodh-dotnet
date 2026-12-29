@@ -1,9 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (29 Dec, 2026)
 
+- **Breaking.** API 1.20.0. `ListMedicinesAsync`, `ListAllMedicinesAsync` and `SearchAsync` give the new `MedicineCard`,
+  and `ListManufacturersAsync` and `ListAllManufacturersAsync` the new `ManufacturerCard`: the short records the API sends
+  by default. `Medicine` extends `MedicineCard`.
+- **Breaking.** `Page` and `SearchResult` take the type of their items, such as `Page<MedicineCard>`.
+  `Page<ManufacturerCard>` replaces `ManufacturerPage`.
+- **Breaking.** On `Manufacturer`, `Names`, `DgdaListed`, `Medicines` and `UpdatedAt` can be `null`. A medicine's
+  manufacturer has only its ID and name unless you ask for more, so it no longer reads `false` or 0 for what the API did
+  not send.
+- New `ListMedicinesFullAsync`, `ListAllMedicinesFullAsync`, `SearchFullAsync`, `ListManufacturersFullAsync` and
+  `ListAllManufacturersFullAsync` for whole records, on a paid plan.
+- The medicine lists, the searches, `GetMedicineAsync` and `LookupMedicinesAsync` take `expand`. `manufacturer` gives the
+  whole manufacturer, on a paid plan.
 - Docs: `daily_search_limit`: a free or test key reached its searches for the day. It is not retried.
 - Docs: the barcode call is in the list of methods, and the README says manufacturers.
+
+How to upgrade: `Brand`, `Strength`, `DosageForm`, `Price`, `PricePer`, `ProductImage` and the IDs are on the card.
+For more, get one medicine with `GetMedicineAsync`, or call the `Full` method on a paid plan.
 
 ## 0.5.0 (21 Dec, 2026)
 

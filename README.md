@@ -43,7 +43,7 @@ var result = await client.SearchAsync("napa 500", limit: 5);
 
 foreach (var medicine in result.Items)
 {
-    Console.WriteLine($"{medicine.Id} {medicine.ProductName} {medicine.Prices.Unit?.Amount}");
+    Console.WriteLine($"{medicine.Id} {medicine.ProductName} {medicine.Price} {medicine.PricePer}");
 }
 ```
 
@@ -52,22 +52,40 @@ are done.
 
 ## Methods
 
-| Method                                                                         | Route                              | Returns                          |
-| ------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------- |
-| `GetMetaAsync()`                                                               | `GET /v1/meta`                     | `Meta`                           |
-| `ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, type, dgdaListed)` | `GET /v1/medicines`             | `Page`                           |
-| `ListAllMedicinesAsync(limit, updatedSince, q, generic, form, manufacturer, type, dgdaListed)` | `GET /v1/medicines`, each page     | `IAsyncEnumerable<Medicine>`     |
-| `SearchAsync(q, limit, offset, form, manufacturer, type, dgdaListed)`          | `GET /v1/medicines/search`         | `SearchResult`                   |
-| `SearchByBarcodeAsync(code, limit, offset, expand)` | `GET /v1/medicines/barcode` | `SearchResult` |
-| `LookupMedicinesAsync(refs)`                                                   | `POST /v1/medicines/lookup`        | `IReadOnlyList<LookupResult>`    |
-| `GetMedicineAsync(reference)`                                                  | `GET /v1/medicines/{ref}`          | `MedicineDetail`                 |
-| `ListManufacturersAsync(limit, cursor, updatedSince)`                          | `GET /v1/manufacturers`            | `ManufacturerPage`               |
-| `ListAllManufacturersAsync(limit, updatedSince)`                               | `GET /v1/manufacturers`, each page | `IAsyncEnumerable<Manufacturer>` |
-| `GetManufacturerAsync(id)`                                                     | `GET /v1/manufacturers/{id}`       | `Manufacturer`                   |
-| `GetImageUrl(file)`                                                            | none                               | the picture's address            |
-| `GetImageAsync(file)`                                                          | `GET /v1/images/{file}`            | the picture's bytes              |
+| Method                                                                                                      | Route                              | Returns                              |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------ |
+| `GetMetaAsync()`                                                                                            | `GET /v1/meta`                     | `Meta`                               |
+| `ListMedicinesAsync(limit, cursor, updatedSince, q, generic, form, manufacturer, type, dgdaListed, expand)` | `GET /v1/medicines`                | `Page<MedicineCard>`                 |
+| `ListAllMedicinesAsync(limit, updatedSince, q, generic, form, manufacturer, type, dgdaListed, expand)`      | `GET /v1/medicines`, each page     | `IAsyncEnumerable<MedicineCard>`     |
+| `SearchAsync(q, limit, offset, form, manufacturer, type, dgdaListed, expand)`                               | `GET /v1/medicines/search`         | `SearchResult<MedicineCard>`         |
+| `SearchByBarcodeAsync(code, limit, offset, expand)`                                                         | `GET /v1/medicines/barcode`        | `SearchResult<Medicine>`             |
+| `LookupMedicinesAsync(refs, expand)`                                                                        | `POST /v1/medicines/lookup`        | `IReadOnlyList<LookupResult>`        |
+| `GetMedicineAsync(reference, expand)`                                                                       | `GET /v1/medicines/{ref}`          | `MedicineDetail`                     |
+| `ListManufacturersAsync(limit, cursor, updatedSince)`                                                       | `GET /v1/manufacturers`            | `Page<ManufacturerCard>`             |
+| `ListAllManufacturersAsync(limit, updatedSince)`                                                            | `GET /v1/manufacturers`, each page | `IAsyncEnumerable<ManufacturerCard>` |
+| `GetManufacturerAsync(id)`                                                                                  | `GET /v1/manufacturers/{id}`       | `Manufacturer`                       |
+| `GetImageUrl(file)`                                                                                         | none                               | the picture's address                |
+| `GetImageAsync(file)`                                                                                       | `GET /v1/images/{file}`            | the picture's bytes                  |
 
-Every async method takes a last `cancellationToken` argument. Cancelling throws `OperationCanceledException`.
+Every async method takes a `cancellationToken`. Cancelling throws `OperationCanceledException`.
+
+### Short and whole records
+
+Lists and name search give a short record for each medicine, a `MedicineCard`: `Id`, `Uuid`, `ProductName`, `Brand`,
+`Strength`, `DosageForm`, `GenericName`, `Manufacturer`, `Price`, `PricePer`, `ProductImage` and `LastUpdated`. Never
+show `Price` without `PricePer`. A `ManufacturerCard` has `Id`, `Name`, `MedicineType`, `Medicines` and `UpdatedAt`.
+
+`GetMedicineAsync`, `LookupMedicinesAsync` and `SearchByBarcodeAsync` give whole medicines on every plan. On a paid plan
+`ListMedicinesFullAsync`, `ListAllMedicinesFullAsync`, `SearchFullAsync`, `ListManufacturersFullAsync` and
+`ListAllManufacturersFullAsync` give whole records. They take the same arguments. A free key gets `403 plan_required`.
+
+A medicine's `Manufacturer` has its `Id` and `Name`; its other properties are `null`. On a paid plan, `expand` set to
+`manufacturer` gives the whole manufacturer. It comes after `cancellationToken`, so pass it by name.
+
+```csharp
+var whole = await client.SearchFullAsync("napa", expand: "manufacturer");
+var one = await client.GetMedicineAsync("MED-012933", expand: "manufacturer");
+```
 
 ### GetMetaAsync
 
@@ -123,7 +141,7 @@ after `cancellationToken`, so pass them by name.
 var next = await client.SearchAsync("napa", limit: 10, offset: 10, form: "Tablet", type: "allopathic", dgdaListed: true);
 ```
 
-`Medicine.DisplayBrand` is the brand to show people. Use it in place of `Brand` in a list or a search box.
+`Medicine.DisplayBrand`, on a whole medicine, is the brand to show people. A card has `Brand`.
 
 ### LookupMedicinesAsync
 
@@ -160,9 +178,9 @@ Manufacturers with at least one medicine, in ID order. `ListManufacturersAsync` 
 (`medicine.Manufacturer.Id`) and throws `NotFoundException` when there is none.
 
 ```csharp
-// A medicine already carries its manufacturer object (or null): medicine.Manufacturer?.Name
-var maker = await client.GetManufacturerAsync(42);
-Console.WriteLine($"{maker.Name}: {maker.Medicines} medicines, {maker.Names.Count} linked names");
+// A medicine carries its manufacturer's ID and name (or null): medicine.Manufacturer?.Name
+var manufacturer = await client.GetManufacturerAsync(42);
+Console.WriteLine($"{manufacturer.Name}: {manufacturer.Medicines} medicines, licence {manufacturer.Licence}");
 
 await foreach (var m in client.ListAllManufacturersAsync(limit: 10))
 {
@@ -183,7 +201,7 @@ byte[] jpeg = await client.GetImageAsync(file);
 
 ## Models
 
-The models are `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Page`, `SearchResult`, `LookupResult`, `Manufacturer`, `ManufacturerPage` and `Meta`. Property
+The models are `MedicineCard`, `ManufacturerCard`, `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Page`, `SearchResult`, `LookupResult`, `Manufacturer` and `Meta`. Property
 names are the API's fields in PascalCase: `product_name` is `ProductName`. A value no source gives is `null`. Prices
 are `decimal`, in BDT. Fields the API adds later are kept in `AdditionalProperties`.
 

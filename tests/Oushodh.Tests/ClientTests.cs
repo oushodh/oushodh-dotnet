@@ -99,7 +99,7 @@ public sealed class ClientTests
         Assert.Equal("https://api.example.test/v1/meta", request.RequestUri!.AbsoluteUri);
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal(Key, request.Headers.Authorization.Parameter);
-        Assert.Equal("oushodh-dotnet/0.5.0", request.Headers.UserAgent.ToString());
+        Assert.Equal("oushodh-dotnet/0.6.0", request.Headers.UserAgent.ToString());
         Assert.Equal("acme", meta.Client);
         Assert.Equal("med", meta.IdProfile);
         Assert.Equal(58937, meta.Medicines);
@@ -177,7 +177,7 @@ public sealed class ClientTests
         var m = result.Items[0].Manufacturer!;
         Assert.Equal(42, m.Id);
         Assert.Equal("A Maker Ltd.", m.Name);
-        Assert.Equal("division", Assert.Single(m.Names).Role);
+        Assert.Equal("division", Assert.Single(m.Names!).Role);
         Assert.Equal(["One.", "Two."], m.About!.Paragraphs);
     }
 
@@ -286,7 +286,7 @@ public sealed class ClientTests
 
         Assert.Equal("/v1/manufacturers/42", handler.Requests[0].RequestUri!.PathAndQuery);
         Assert.Equal(42, m.Id);
-        Assert.Equal("division", Assert.Single(m.Names).Role);
+        Assert.Equal("division", Assert.Single(m.Names!).Role);
         Assert.True(m.DgdaListed);
         Assert.Equal("L-2", m.LicenceNonBio);
         Assert.Null(m.LicenceBio);
@@ -359,9 +359,131 @@ public sealed class ClientTests
         using var client = Make(handler);
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.Equal("Napa", (await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
-        Assert.Null((await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
-        Assert.Null((await client.SearchAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Equal("Napa", (await client.SearchFullAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Null((await client.SearchFullAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+        Assert.Null((await client.SearchFullAsync("napa", cancellationToken: ct)).Items[0].DisplayBrand);
+    }
+
+    private const string CardJson = """
+        {
+          "id": "MED-012933",
+          "uuid": "01a1ba6f-f4d6-7143-ac84-9376f520eef8",
+          "product_name": "Napa 500 mg Tablet",
+          "brand": "Napa",
+          "strength": "500 mg",
+          "generic_name": "Paracetamol",
+          "manufacturer": { "id": 42, "name": "A Maker Ltd." },
+          "price": 1.2,
+          "price_per": "unit",
+          "product_image": null,
+          "last_updated": "2026-11-09T15:27:34Z"
+        }
+        """;
+
+    [Fact]
+    public async Task ListsAndSearchReadCardsAndWholeRecords()
+    {
+        var json = $$"""{"items":[{{CardJson}},{{MedicineJson}}],"next":null,"total":2}""";
+        var handler = new StubHandler().Json(HttpStatusCode.OK, json).Json(HttpStatusCode.OK, json);
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        var listed = (await client.ListMedicinesAsync(cancellationToken: ct)).Items;
+        var found = (await client.SearchAsync("napa", cancellationToken: ct)).Items;
+
+        foreach (var items in new[] { listed, found })
+        {
+            Assert.Equal("Napa", items[0].Brand);
+            Assert.Equal("500 mg", items[0].Strength);
+            Assert.Equal(1.2m, items[0].Price);
+            Assert.Equal("unit", items[0].PricePer);
+            Assert.Null(items[0].ProductImage);
+            // The card above leaves dosage_form out.
+            Assert.Null(items[0].DosageForm);
+            Assert.Equal("Tablet", items[1].DosageForm);
+            Assert.Equal("Strip", items[1].AdditionalProperties!["unit"].GetString());
+        }
+
+        Assert.Equal("/v1/medicines", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("/v1/medicines/search?q=napa", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task AShortManufacturerHasNoFalseDefaults()
+    {
+        var handler = new StubHandler().Json(HttpStatusCode.OK, CardJson);
+        using var client = Make(handler);
+
+        var m = (await client.GetMedicineAsync("MED-012933", TestContext.Current.CancellationToken)).Manufacturer!;
+
+        Assert.Equal(42, m.Id);
+        Assert.Equal("A Maker Ltd.", m.Name);
+        Assert.Null(m.DgdaListed);
+        Assert.Null(m.Medicines);
+        Assert.Null(m.Names);
+        Assert.Null(m.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task ManufacturerListsReadCards()
+    {
+        var handler = new StubHandler().Json(
+            HttpStatusCode.OK,
+            """{"items":[{"id":42,"name":"A Maker Ltd.","medicine_type":null,"medicines":120,"updated_at":"2026-11-09T15:27:34Z"}],"next":null,"total":1}""");
+        using var client = Make(handler);
+
+        var card = Assert.Single((await client.ListManufacturersAsync(cancellationToken: TestContext.Current.CancellationToken)).Items);
+
+        Assert.Equal("/v1/manufacturers", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal(120, card.Medicines);
+        Assert.Null(card.MedicineType);
+    }
+
+    [Fact]
+    public async Task FullListsAskForWholeRecordsOnEveryPage()
+    {
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"next":"two","total":2}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{MedicineJson}}],"next":null,"total":2}""")
+            .Json(HttpStatusCode.OK, $$"""{"items":[{{ManufacturerJson}}],"next":"two","total":1}""")
+            .Json(HttpStatusCode.OK, """{"items":[],"next":null,"total":1}""");
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        await foreach (var medicine in client.ListAllMedicinesFullAsync(cancellationToken: ct))
+        {
+            Assert.True(medicine.DgdaListed);
+        }
+
+        await foreach (var manufacturer in client.ListAllManufacturersFullAsync(cancellationToken: ct))
+        {
+            Assert.Equal("L-1", manufacturer.Licence);
+        }
+
+        Assert.Equal(
+            ["/v1/medicines?view=full", "/v1/medicines?cursor=two&view=full", "/v1/manufacturers?view=full", "/v1/manufacturers?cursor=two&view=full"],
+            handler.Requests.Select(request => request.RequestUri!.PathAndQuery));
+    }
+
+    [Fact]
+    public async Task ExpandIsSentOnSearchListGetAndLookup()
+    {
+        var handler = new StubHandler()
+            .Json(HttpStatusCode.OK, """{"items":[],"total":0}""")
+            .Json(HttpStatusCode.OK, PageJson("null"))
+            .Json(HttpStatusCode.OK, MedicineJson)
+            .Json(HttpStatusCode.OK, """{"items":[]}""");
+        using var client = Make(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        await client.SearchFullAsync("napa", cancellationToken: ct, expand: "manufacturer");
+        await client.ListMedicinesAsync(cancellationToken: ct, expand: "manufacturer");
+        await client.GetMedicineAsync("MED-1", ct, expand: "manufacturer");
+        await client.LookupMedicinesAsync(["MED-1"], ct, expand: "manufacturer");
+
+        Assert.Equal(
+            ["/v1/medicines/search?q=napa&expand=manufacturer&view=full", "/v1/medicines?expand=manufacturer", "/v1/medicines/MED-1?expand=manufacturer", "/v1/medicines/lookup?expand=manufacturer"],
+            handler.Requests.Select(request => request.RequestUri!.PathAndQuery));
     }
 
     [Fact]
@@ -502,6 +624,7 @@ public sealed class ClientTests
     [Theory]
     [InlineData("quota_exceeded")]
     [InlineData("daily_page_limit")]
+    [InlineData("daily_search_limit")]
     [InlineData("sweep_paused")]
     [InlineData("daily_limit")]
     public async Task LongWaitLimitsAreNeverRetried(string code)

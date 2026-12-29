@@ -1,6 +1,9 @@
 namespace Oushodh;
 
-/// <summary>One manufacturer. A value no source gives is <c>null</c>.</summary>
+/// <summary>
+/// One manufacturer. A value no source gives is <c>null</c>. On a medicine the API sends only the ID and the name, unless
+/// the request asks for <c>expand</c>: every other property is then <c>null</c>.
+/// </summary>
 public class Manufacturer : OushodhModel
 {
     /// <summary>The manufacturer's ID. It stays the same from one data update to the next.</summary>
@@ -10,10 +13,10 @@ public class Manufacturer : OushodhModel
     public string Name { get; init; } = "";
 
     /// <summary>Divisions and other spellings linked to this company.</summary>
-    public IReadOnlyList<ManufacturerName> Names { get; init; } = [];
+    public IReadOnlyList<ManufacturerName>? Names { get; init; }
 
     /// <summary><c>true</c> when the DGDA company list names it.</summary>
-    public bool DgdaListed { get; init; }
+    public bool? DgdaListed { get; init; }
 
     public string? Address { get; init; }
 
@@ -41,8 +44,8 @@ public class Manufacturer : OushodhModel
     public ManufacturerAbout? About { get; init; }
 
     /// <summary>How many medicines it makes, divisions included.</summary>
-    public int Medicines { get; init; }
+    public int? Medicines { get; init; }
 
     /// <summary>When this record last changed.</summary>
-    public DateTimeOffset UpdatedAt { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
 }
